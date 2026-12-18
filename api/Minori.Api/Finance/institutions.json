@@ -1,0 +1,218 @@
+[
+  {
+    "code": "cl-cmf:001",
+    "name": "Banco de Chile"
+  },
+  {
+    "code": "cl-cmf:009",
+    "name": "Banco Internacional"
+  },
+  {
+    "code": "cl-cmf:012",
+    "name": "BancoEstado"
+  },
+  {
+    "code": "cl-cmf:014",
+    "name": "Scotiabank"
+  },
+  {
+    "code": "cl-cmf:016",
+    "name": "Bci"
+  },
+  {
+    "code": "cl-cmf:028",
+    "name": "Banco BICE"
+  },
+  {
+    "code": "cl-cmf:031",
+    "name": "HSBC Bank Chile"
+  },
+  {
+    "code": "cl-cmf:037",
+    "name": "Banco Santander"
+  },
+  {
+    "code": "cl-cmf:039",
+    "name": "Banco Itaú"
+  },
+  {
+    "code": "cl-cmf:041",
+    "name": "JP Morgan Chase Bank"
+  },
+  {
+    "code": "cl-cmf:051",
+    "name": "Banco Falabella"
+  },
+  {
+    "code": "cl-cmf:053",
+    "name": "Banco Ripley"
+  },
+  {
+    "code": "cl-cmf:055",
+    "name": "Banco Consorcio"
+  },
+  {
+    "code": "cl-cmf:059",
+    "name": "Banco BTG Pactual Chile"
+  },
+  {
+    "code": "cl-cmf:060",
+    "name": "China Construction Bank"
+  },
+  {
+    "code": "cl-cmf:061",
+    "name": "Bank of China"
+  },
+  {
+    "code": "cl-cmf:062",
+    "name": "Tanner Banco Digital"
+  },
+  {
+    "code": "cl-cmf:063",
+    "name": "Tenpo Bank Chile"
+  },
+  {
+    "code": "cl-cmf:671",
+    "name": "Coocretal"
+  },
+  {
+    "code": "cl-cmf:672",
+    "name": "Coopeuch"
+  },
+  {
+    "code": "cl-cmf:673",
+    "name": "Oriencoop"
+  },
+  {
+    "code": "cl-cmf:674",
+    "name": "Capual"
+  },
+  {
+    "code": "cl-cmf:675",
+    "name": "Detacoop"
+  },
+  {
+    "code": "cl-cmf:676",
+    "name": "Ahorrocoop"
+  },
+  {
+    "code": "cl-cmf:677",
+    "name": "Coonfia"
+  },
+  {
+    "code": "cl-cmf:689",
+    "name": "Tarjeta ABCDin (Cofisa)"
+  },
+  {
+    "code": "cl-cmf:718",
+    "name": "FISO"
+  },
+  {
+    "code": "cl-cmf:697",
+    "name": "Tarjeta abc / La Polar"
+  },
+  {
+    "code": "cl-cmf:708",
+    "name": "Tarjeta Hites"
+  },
+  {
+    "code": "cl-cmf:2527",
+    "name": "Matic Kard"
+  },
+  {
+    "code": "cl-cmf:707",
+    "name": "Solventa Tarjetas"
+  },
+  {
+    "code": "cl-cmf:699",
+    "name": "Tricot (Tricard)"
+  },
+  {
+    "code": "cl-cmf:288",
+    "name": "Unicard"
+  },
+  {
+    "code": "cl-cmf:741",
+    "name": "Copec Pay"
+  },
+  {
+    "code": "cl-cmf:764",
+    "name": "Fintoc Pagos"
+  },
+  {
+    "code": "cl-cmf:746",
+    "name": "Fintual Prepago"
+  },
+  {
+    "code": "cl-cmf:738",
+    "name": "Global66 (Global Card)"
+  },
+  {
+    "code": "cl-cmf:739",
+    "name": "Haulmer Prepago"
+  },
+  {
+    "code": "cl-cmf:732",
+    "name": "Tapp (Los Andes)"
+  },
+  {
+    "code": "cl-cmf:875",
+    "name": "Mercado Pago"
+  },
+  {
+    "code": "cl-cmf:747",
+    "name": "Metro Emisora de Medios de Pago"
+  },
+  {
+    "code": "cl-cmf:882",
+    "name": "Pomelo Tech Chile"
+  },
+  {
+    "code": "cl-cmf:743",
+    "name": "Prex Chile"
+  },
+  {
+    "code": "cl-cmf:729",
+    "name": "Prepago Los Héroes"
+  },
+  {
+    "code": "cl-cmf:744",
+    "name": "SumUp Chile Blue"
+  },
+  {
+    "code": "cl-cmf:730",
+    "name": "Tenpo"
+  },
+  {
+    "code": "cl-brand:machbank",
+    "name": "MACHBANK"
+  },
+  {
+    "code": "cl-brand:dale",
+    "name": "Dale Coopeuch"
+  },
+  {
+    "code": "cl-brand:lider-bci",
+    "name": "Lider Bci"
+  },
+  {
+    "code": "cl-brand:cencosud-scotiabank",
+    "name": "Cencosud Scotiabank"
+  },
+  {
+    "code": "cl-ccaf:los-andes",
+    "name": "Caja Los Andes"
+  },
+  {
+    "code": "cl-ccaf:los-heroes",
+    "name": "Caja Los Héroes"
+  },
+  {
+    "code": "cl-ccaf:la-araucana",
+    "name": "Caja La Araucana"
+  },
+  {
+    "code": "cl-ccaf:18-septiembre",
+    "name": "Caja 18 de Septiembre"
+  }
+]

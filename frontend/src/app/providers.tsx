@@ -2,8 +2,8 @@ import { createContext, useContext, useEffect, useRef, useState, type PropsWithC
 import { flushSync } from 'react-dom';
 import type { MovementDraft } from '../domain/movements';
 import type { DemoData, Session, UserProfile } from '../domain/models';
-import { authenticateLocal, changeLocalAlias, clearLocalSession, readLocalSession, registerLocal, startLocalSession, type Registration } from '../data/local-accounts';
-import { localRepository } from '../data/repository';
+import type { Registration } from '../data/local-accounts';
+import { accountApi, financeApi, ApiError, type FinanceCommand, type FinancialSnapshot } from '../data/account-api';
 import { getThemeReveal } from './theme-transition';
 
 type Theme = 'light' | 'dark';
@@ -82,61 +82,99 @@ export function ThemeProvider({ children }: PropsWithChildren) {
 }
 export const useTheme = () => { const context = useContext(ThemeContext); if (!context) throw new Error('ThemeProvider requerido'); return context; };
 type SessionState = { session: Session; user: UserProfile };
-const SessionContext = createContext<{ user: UserProfile | null; signIn: (email: string, password: string) => Promise<boolean>; register: (input: Registration) => Promise<void>; changeAlias: (alias: string) => void; signOut: () => void } | null>(null);
+const SessionContext = createContext<{ user: UserProfile | null; loading: boolean; sessionError: string; sessionValid: () => boolean; invalidateSession: () => void; signIn: (email: string, password: string) => Promise<boolean>; register: (input: Registration) => Promise<void>; changeAlias: (alias: string) => Promise<void>; signOut: () => Promise<void> } | null>(null);
 export function SessionProvider({ children }: PropsWithChildren) {
-  const [state, setState] = useState<SessionState | null>(readLocalSession);
-  const signOut = () => { clearLocalSession(); setState(null); };
+  const [state, setState] = useState<SessionState | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [sessionError, setSessionError] = useState('');
+  const invalidateSession = () => setState(null);
+  const signOut = async () => {
+    try { await accountApi.logout(state?.user.id); }
+    catch (error) { if (!(error instanceof ApiError && (error.status === 401 || error.status === 409))) throw error; }
+    setState(null);
+  };
+  useEffect(() => {
+    let active = true;
+    accountApi.session().then(value => { if (active) setState(value); })
+      .catch(error => { if (active) setSessionError(error.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
   useEffect(() => {
     if (!state) return;
-    const timer = setTimeout(signOut, Math.max(0, state.session.expiresAt - Date.now()));
-    const check = () => { if (!readLocalSession()) signOut(); };
-    window.addEventListener('storage', check);
+    let active = true;
+    const timer = setTimeout(() => setState(null), Math.max(0, state.session.expiresAt - Date.now()));
+    const check = () => {
+      accountApi.session().then(value => {
+        if (active && value?.user.id !== state.user.id) setState(null);
+      }).catch(error => { if (active) setSessionError(error.message); });
+    };
     window.addEventListener('focus', check);
-    return () => { clearTimeout(timer); window.removeEventListener('storage', check); window.removeEventListener('focus', check); };
+    return () => { active = false; clearTimeout(timer); window.removeEventListener('focus', check); };
   }, [state]);
-  const enter = (user: UserProfile) => { const session = startLocalSession(user); setState({ session, user }); };
   const signIn = async (email: string, password: string) => {
-    const user = await authenticateLocal(email, password);
-    if (!user) return false;
-    enter(user);
-    return true;
+    setSessionError('');
+    const result = await accountApi.login(email, password);
+    if (!result) return false;
+    setState(result); return true;
   };
-  const register = async (input: Registration) => { const user = await registerLocal(input); enter(user); };
-  const changeAlias = (alias: string) => {
+  const register = async (input: Registration) => { setSessionError(''); setState(await accountApi.register(input)); };
+  const changeAlias = async (alias: string) => {
     if (!state) throw new Error('Inicia sesión para editar el alias.');
-    setState({ ...state, user: changeLocalAlias(state.user.id, alias) });
+    const user = await accountApi.changeAlias(state.user.id, alias);
+    if (user.id !== state.user.id) { setState(null); throw new Error('Tu sesión cambió.'); }
+    setState({ ...state, user });
   };
-  return <SessionContext.Provider value={{ user: state?.user ?? null, signIn, register, changeAlias, signOut }}>{children}</SessionContext.Provider>;
+  const sessionValid = () => !!state && state.session.expiresAt > Date.now();
+  return <SessionContext.Provider value={{ user: state?.user ?? null, loading, sessionError, sessionValid, invalidateSession, signIn, register, changeAlias, signOut }}>{children}</SessionContext.Provider>;
 }
 export const useSession = () => { const context = useContext(SessionContext); if (!context) throw new Error('SessionProvider requerido'); return context; };
-const DataContext = createContext<{ data: DemoData; update: (updater: (data: DemoData) => DemoData) => void; reset: () => void; movementDraft: MovementDraft | null; setMovementDraft: (draft: MovementDraft | null) => void } | null>(null);
+const DataContext = createContext<{ data: DemoData; update: (command: FinanceCommand) => Promise<DemoData>; reset: () => Promise<void>; saving: boolean; movementDraft: MovementDraft | null; setMovementDraft: (draft: MovementDraft | null) => void } | null>(null);
 export function DataProvider({ userId, children }: PropsWithChildren<{ userId: string }>) {
-  const [initial] = useState(() => { try { return { data: localRepository.load(userId), error: '' }; } catch { return { data: null, error: 'No se pudieron leer los datos de esta cuenta. No se han reemplazado.' }; } });
-  const [data, setData] = useState(initial.data);
+  const [snapshot, setSnapshot] = useState<FinancialSnapshot | null>(null);
+  const current = useRef<FinancialSnapshot | null>(null);
+  const pending = useRef(false);
+  const [saving, setSaving] = useState(false);
   const [storageError, setStorageError] = useState('');
-  const { signOut } = useSession();
+  const [reload, setReload] = useState(0);
+  const { signOut, sessionValid, invalidateSession } = useSession();
   const [movementDraft, setMovementDraft] = useState<MovementDraft | null>(null);
-  if (!data) return <main className="legal-page"><section className="panel settings-panel"><h1>Error de almacenamiento local</h1><p role="alert">{initial.error}</p><button className="button secondary" onClick={signOut}>Cerrar sesión</button></section></main>;
-  const update = (updater: (data: DemoData) => DemoData) => {
+  const accept = (next: FinancialSnapshot) => { current.current = next; setSnapshot(next); };
+  useEffect(() => {
+    let active = true;
     setStorageError('');
+    financeApi.load(userId).then(next => { if (active) accept(next); }).catch(error => {
+      if (!active) return;
+      if (error instanceof ApiError && error.status === 401) invalidateSession();
+      else setStorageError(error.message);
+    });
+    return () => { active = false; };
+  }, [userId, reload]);
+  const update = async (command: FinanceCommand) => {
+    if (pending.current) throw new Error('Espera a que termine la operación anterior.');
+    if (!sessionValid() || !current.current) { invalidateSession(); throw new Error('Tu sesión terminó.'); }
+    pending.current = true; setSaving(true); setStorageError('');
     try {
-      // Avoid recreating data after account deletion and overwriting a newer snapshot
-      // observed in another tab. This is not transactional cross-tab synchronization.
-      if (readLocalSession()?.user.id !== userId) { signOut(); throw new Error('Tu sesión terminó.'); }
-      const latest = localRepository.load(userId);
-      if (JSON.stringify(latest) !== JSON.stringify(data)) {
-        setData(latest);
-        throw new Error('Los registros cambiaron en otra pestaña. Revisa los datos e inténtalo nuevamente.');
-      }
-      const next = localRepository.save(userId, updater(data), data);
-      setData(next);
+      const next = await financeApi.execute(userId, current.current.revision, command);
+      accept(next); return next.data;
     } catch (error) {
-      const message = error instanceof DOMException ? 'No se pudo guardar en el navegador. Revisa el espacio y los permisos de almacenamiento.' : error instanceof Error ? error.message : 'No se pudo guardar el cambio.';
-      setStorageError(message);
-      throw new Error(message);
-    }
+      if (error instanceof ApiError && error.status === 401) invalidateSession();
+      if (error instanceof ApiError && error.status === 409) {
+        try { accept(await financeApi.load(userId)); }
+        catch { setStorageError('No se pudieron recuperar los registros actualizados. Recarga antes de guardar.'); }
+      }
+      const message = error instanceof Error ? error.message : 'No se pudo guardar el cambio.';
+      setStorageError(message); throw new Error(message);
+    } finally { pending.current = false; setSaving(false); }
   };
-  return <DataContext.Provider value={{ data, update, movementDraft, setMovementDraft, reset: () => { if (readLocalSession()?.user.id !== userId) { signOut(); throw new Error('Tu sesión terminó.'); } setData(localRepository.reset(userId)); setMovementDraft(null); setStorageError(''); } }}>
+  if (!snapshot) return <main className="legal-page"><section className="panel settings-panel">
+    <h1>{storageError ? 'No se pudieron cargar tus registros' : 'Cargando tus finanzas'}</h1>
+    <p role={storageError ? 'alert' : 'status'}>{storageError || 'Consultando la API de Minori...'}</p>
+    {storageError && <button className="button primary" onClick={() => setReload(n=>n+1)}>Reintentar</button>}
+    <button className="button secondary" onClick={() => void signOut().catch(error => setStorageError(error.message))}>Cerrar sesión</button>
+  </section></main>;
+  return <DataContext.Provider value={{ data: snapshot.data, update, saving, movementDraft, setMovementDraft, reset: async () => { await update({kind:'reset'}); setMovementDraft(null); } }}>
+    {saving && <div className="local-storage-notice" role="status">Guardando en el servidor...</div>}
     {storageError && <div className="local-storage-notice form-error" role="alert">{storageError} <button className="button secondary" onClick={() => setStorageError('')}>Cerrar aviso</button></div>}
     {children}
   </DataContext.Provider>;

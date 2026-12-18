@@ -57,6 +57,8 @@
 /* Intentional exception: a centered, draft-preserving creation dialog. */
 .movement-dialog{position:fixed;inset:0;margin:auto;width:min(560px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 24px);border:1px solid var(--border);padding:0;border-radius:20px;background:var(--surface);color:var(--text);box-shadow:0 24px 90px #140b2659;overflow:hidden;transition:width .3s cubic-bezier(.2,.7,.2,1)}
 .movement-dialog[open]{display:flex;flex-direction:column;animation:movement-dialog-in .22s ease both}
+.movement-dialog[open][data-closing=true]{animation:modal-exit .22s ease both}
+.movement-dialog[data-closing=true]::backdrop{animation:modal-shade-out .22s ease both}
 .movement-dialog.is-wide{width:min(950px,calc(100vw - 24px))}
 .movement-dialog::backdrop{background:#140b267d;backdrop-filter:blur(2px)}
 .movement-dialog-header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px 18px;border-bottom:1px solid var(--border)}

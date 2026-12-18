@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { ArrowDownLeft, ArrowUpRight } from 'lucide-react';
 import { useData } from '../app/providers';
 import { CategorySelect, SegmentedChoice, SideDrawer } from '../components/ui';
+import { AmountInput } from '../components/amount-input';
+import type { CloseDialog } from '../components/modal-dialog';
 import { clp, moneyDate } from '../domain/finance';
 import type { Commitment, CommitmentSchedule, RepeatUnit } from '../domain/models';
 import { commitmentSchedulePreview, frequencyPresets, isCommitmentDate, MAX_COMMITMENT_OCCURRENCES, MAX_REPEAT_INTERVAL } from '../domain/commitments';
@@ -45,7 +47,7 @@ export function CommitmentForm({ onClose }: { onClose: () => void }) {
     catch (err) { previewError = err instanceof Error ? err.message : 'No se pudo calcular el plan.'; }
   }
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent, close: CloseDialog) => {
     e.preventDefault(); setError('');
     if (!name.trim() || !amountValid(amount)) { setError('Completa el nombre y un monto válido.'); return; }
     try {
@@ -56,13 +58,13 @@ export function CommitmentForm({ onClose }: { onClose: () => void }) {
         categoryId: category || undefined, currency: 'CLP', type, schedule,
         dueItems: dates.map(dueDate => ({ id: id(), date: dueDate, amountMinor: Number(amount), paidMinor: 0 })),
       };
-      update(d => ({ ...d, commitments: [...d.commitments, c] }));
-      onClose();
+      await update({kind:'create-commitment',commitment:c});
+      close();
     } catch (err) { setError(err instanceof Error ? err.message : 'No pudimos registrar el compromiso.'); }
   };
 
   return <SideDrawer title="Nuevo compromiso" onClose={onClose}>
-    <form className="form-stack" onSubmit={submit}>
+    {close=><form className="form-stack" onSubmit={e=>submit(e,close)}>
       <SegmentedChoice<Commitment['direction']> label="Tipo de compromiso" options={[{value:'payable',label:'Por pagar',icon:ArrowUpRight,tone:'expense'},{value:'receivable',label:'Por cobrar',icon:ArrowDownLeft,tone:'income'}]} value={direction} onChange={value => { setDirection(value); setCategory(''); }}/>
       <label>Nombre<input required value={name} onChange={e => setName(e.target.value)} maxLength={90}/></label>
       <CategorySelect categories={data.categories} usage={direction === 'payable' ? 'expense' : 'income'} value={category} onChange={setCategory}/>
@@ -72,7 +74,7 @@ export function CommitmentForm({ onClose }: { onClose: () => void }) {
         <option value="recurring">Pago recurrente</option>
       </select></label>
       <div className={!repeated && noDeadline ? undefined : 'form-row'}>
-        <label>{repeated ? (type === 'installments' ? 'Monto por cuota (CLP)' : 'Monto por período (CLP)') : 'Monto total (CLP)'}<input type="number" min="1" step="1" required value={amount} onChange={e=>setAmount(e.target.value)}/></label>
+        <label>{repeated ? (type === 'installments' ? 'Monto por cuota (CLP)' : 'Monto por período (CLP)') : 'Monto total (CLP)'}<AmountInput currency="CLP" required value={amount} onValueChange={setAmount}/></label>
         {(repeated || !noDeadline) && <label>{repeated ? 'Primer vencimiento' : 'Vencimiento'}<input type="date" required value={date} onChange={e=>setDate(e.target.value)}/></label>}
       </div>
       {!repeated && <><label className="checkbox-label"><input type="checkbox" checked={noDeadline} onChange={e=>setNoDeadline(e.target.checked)}/> Sin fecha límite</label>{noDeadline && <p className="form-help">El saldo queda pendiente hasta liquidarlo y no se incluye en las proyecciones mensuales.</p>}</>}
@@ -92,7 +94,7 @@ export function CommitmentForm({ onClose }: { onClose: () => void }) {
       <label>Notas (opcional)<textarea rows={3} value={description} onChange={e=>setDescription(e.target.value)} maxLength={200}/></label>
       {!repeated && amountValid(amount) && <p className="form-help">Pendiente inicial: {clp(Number(amount))}.</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
-      <div className="drawer-actions"><button type="button" className="button secondary" onClick={onClose}>Cancelar</button><button className="button primary">Guardar compromiso</button></div>
-    </form>
+      <div className="drawer-actions"><button type="button" className="button secondary" onClick={()=>close()}>Cancelar</button><button className="button primary">Guardar compromiso</button></div>
+    </form>}
   </SideDrawer>;
 }

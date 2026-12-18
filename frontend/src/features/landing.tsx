@@ -145,7 +145,7 @@ function LandingFooter({ destination, loggedIn }: { destination: string; loggedI
         <span className="landing-footer-kanji" lang="ja" aria-hidden="true">実り</span>
       </div>
     </div>
-    <div className="landing-container landing-footer-bottom"><span>© {new Date().getFullYear()} Minori · Finanzas personales</span><span>Prueba de persistencia local · Solo datos ficticios</span></div>
+    <div className="landing-container landing-footer-bottom"><span>© {new Date().getFullYear()} Minori · Finanzas personales</span><span>Prueba de persistencia en servidor · Solo datos ficticios</span></div>
   </footer>;
 }
 
@@ -184,10 +184,10 @@ export function Landing() {
       </section>
       <section className="landing-container landing-demo" id="demo" aria-labelledby="landing-demo-title">
         <div className="landing-demo-panel" data-landing-reveal="">
-          <div><h2 id="landing-demo-title">Empieza por conocer tus finanzas.</h2><p>Crea tu cuenta local de prueba y comienza desde cero. Tus registros se conservarán en este navegador.</p><Link className="button landing-demo-button" to={destination}>{action}<ArrowRight size={18} aria-hidden="true"/></Link></div>
+          <div><h2 id="landing-demo-title">Empieza por conocer tus finanzas.</h2><p>Crea tu cuenta de prueba y comienza desde cero. Tus registros se conservarán en el servidor de Minori.</p><Link className="button landing-demo-button" to={destination}>{action}<ArrowRight size={18} aria-hidden="true"/></Link></div>
           <div className="landing-demo-details">
             <div><Smartphone size={23} aria-hidden="true"/><span><strong>En tu computador o teléfono</strong><small>Interfaz adaptable, con modo claro y oscuro.</small></span></div>
-            <div><ShieldCheck size={23} aria-hidden="true"/><span><strong>Cuentas locales de prueba</strong><small>Exporta, restablece o elimina los datos de tu cuenta desde Configuración. No ingreses información bancaria ni contraseñas reales.</small></span></div>
+            <div><ShieldCheck size={23} aria-hidden="true"/><span><strong>Cuentas de prueba</strong><small>Exporta, restablece o elimina los datos de tu cuenta desde Configuración. No ingreses información bancaria ni contraseñas reales.</small></span></div>
             <div><CalendarClock size={23} aria-hidden="true"/><span><strong>Minori sigue creciendo</strong><small>La conexión bancaria, la API y la persistencia en servidor aún están pendientes.</small></span></div>
           </div>
         </div>

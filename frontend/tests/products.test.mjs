@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createFinancialRepository, emptyFinancialData, applyTransactions, editTransaction } from '../src/data/repository.ts';
 import { currentAvailable } from '../src/domain/finance.ts';
 import { defaultMovementProduct, setDefaultMovementProduct, movementSources } from '../src/domain/movements.ts';
-import { cardVisual, cardTextColor, cardPatterns, newProductDraft, parseProductAmount, productPalettes, saveManualProduct, setDraftInternational } from '../src/domain/products.ts';
+import { cardVisual, cardTextColor, cardPatterns, creditExcess, newProductDraft, parseProductAmount, productPalettes, saveManualProduct, setDraftInternational } from '../src/domain/products.ts';
 
 const owner='product-owner';
 const createDeposit=(data,id='deposit')=>saveManualProduct(data,{...newProductDraft(),name:'Cuenta ficticia',institutionName:'Institución ficticia',balance:'50000'},id,false);
@@ -54,18 +54,23 @@ test('puede reducirse el límite por debajo del utilizado, incluso a cero, sin a
   const product=created.products.find(p=>p.id==='card');
   const reduced=saveManualProduct(created,{...newProductDraft(product),credits:newProductDraft(product).credits.map(b=>b.currency==='CLP'?{...b,limit:'15000'}:{...b,limit:'10.00'})},'card',true);
   const result=reduced.products.find(p=>p.id==='card');
-  assert.deepEqual(result.creditBalances,[{currency:'CLP',limitMinor:15000,usedMinor:20000,availableMinor:-5000},{currency:'USD',limitMinor:1000,usedMinor:2010,availableMinor:-1010}]);
+  assert.deepEqual(result.creditBalances,[{currency:'CLP',limitMinor:15000,usedMinor:20000,availableMinor:0},{currency:'USD',limitMinor:1000,usedMinor:2010,availableMinor:0}]);
+  assert.deepEqual(result.creditBalances.map(creditExcess),[5000,1010]);
   assert.deepEqual(result.statementAmounts,product.statementAmounts);
   assert.deepEqual(reduced.transactions,created.transactions);
   assert.equal(currentAvailable(reduced),currentAvailable(created));
   const zero=saveManualProduct(reduced,{...newProductDraft(result),credits:newProductDraft(result).credits.map(b=>b.currency==='CLP'?{...b,limit:'0'}:b)},'card',true);
-  assert.equal(zero.products.find(p=>p.id==='card').creditBalances[0].availableMinor,-20000);
+  assert.equal(zero.products.find(p=>p.id==='card').creditBalances[0].availableMinor,0);
   repo.save(owner,zero,original);
   assert.deepEqual(repo.load(owner).products.find(p=>p.id==='card').creditBalances,zero.products.find(p=>p.id==='card').creditBalances);
-  const inconsistent={...zero,products:zero.products.map(p=>p.id==='card'?{...p,creditBalances:p.creditBalances.map(b=>({...b,availableMinor:0}))}:p)};
+  const inconsistent={...zero,products:zero.products.map(p=>p.id==='card'?{...p,creditBalances:p.creditBalances.map(b=>({...b,availableMinor:b.limitMinor-b.usedMinor}))}:p)};
   assert.throws(()=>repo.save(owner,inconsistent,zero),/diferencia/);
+  const key=[...store.keys()][0];store.set(key,JSON.stringify(inconsistent));
+  const migrated=repo.load(owner); // Migrate older signed differences without losing debt.
+  assert.deepEqual(migrated.products.find(p=>p.id==='card').creditBalances,zero.products.find(p=>p.id==='card').creditBalances);
+  assert.deepEqual(migrated.transactions,zero.transactions);
   const line=saveManualProduct(zero,{...lineDraft(),credits:[{currency:'CLP',limit:'9000',used:'12000',billed:'',minimum:''}]},'line',false).products.find(p=>p.id==='line');
-  assert.equal(line.creditBalances[0].availableMinor,-3000);
+  assert.equal(line.creditBalances[0].availableMinor,0);assert.equal(creditExcess(line.creditBalances[0]),3000);
 });
 test('pagos parciales y correcciones reducen el exceso; no se permite nuevo gasto sin cupo',()=>{
   const base=saveManualProduct(createDeposit(emptyFinancialData(owner)),cardDraft(),'card',false);
@@ -74,18 +79,18 @@ test('pagos parciales y correcciones reducen el exceso; no se permite nuevo gast
   const p=purchased.products.find(p=>p.id==='card');
   const reduced=saveManualProduct(purchased,{...newProductDraft(p),credits:newProductDraft(p).credits.map(b=>b.currency==='CLP'?{...b,limit:'15000'}:b)},'card',true);
   const cupo=data=>data.products.find(p=>p.id==='card').creditBalances[0];
-  assert.equal(cupo(reduced).availableMinor,-15000);
+  assert.equal(cupo(reduced).availableMinor,0);assert.equal(creditExcess(cupo(reduced)),15000);
   const payment=(id,minor)=>[
     {id:id+'-out',productId:'deposit',name:'Pago ficticio',description:'Prueba',source:'manual',kind:'card-payment',date:'2026-12-13',amount:{currency:'CLP',minor:-minor},counterpartId:id+'-in'},
     {id:id+'-in',productId:'card',name:'Pago ficticio',description:'Prueba',source:'manual',kind:'card-payment',date:'2026-12-13',amount:{currency:'CLP',minor},counterpartId:id+'-out'},
   ];
   const partial=applyTransactions(reduced,payment('partial',4000));
   assert.equal(cupo(partial).usedMinor,26000);
-  assert.equal(cupo(partial).availableMinor,-11000);
+  assert.equal(cupo(partial).availableMinor,0);assert.equal(creditExcess(cupo(partial)),11000);
   assert.equal(currentAvailable(partial),46000);
   assert.throws(()=>applyTransactions(partial,[{...purchase,id:'new',amount:{currency:'CLP',minor:-1}}]),/cupo/);
   const corrected=editTransaction(partial,'purchase',{name:purchase.name,financial:{date:purchase.date,kind:'expense',productId:'card',minor:8000}});
-  assert.equal(cupo(corrected).availableMinor,-9000);
+  assert.equal(cupo(corrected).availableMinor,0);assert.equal(creditExcess(cupo(corrected)),9000);
   assert.throws(()=>editTransaction(corrected,'purchase',{name:purchase.name,financial:{date:purchase.date,kind:'expense',productId:'card',minor:9000}}),/cupo/);
   assert.throws(()=>applyTransactions(corrected,payment('overpayment',25000)),/cupo/);
   const normalized=applyTransactions(corrected,payment('remaining',10000));
@@ -139,7 +144,7 @@ test('los diseños personalizados calculan texto de alto contraste y descartan c
   for(const {background,accent} of productPalettes){
     const visual=cardVisual({backgroundColor:background,accentColor:accent,pattern:'diagonal'});
     assert.equal(visual.pattern,'diagonal');
-    const values=[l(background),l(visual.text)].sort((a,b)=>b-a);
+    const values=[l(visual.surface),l(visual.text)].sort((a,b)=>b-a);
     assert.ok((values[0]+.05)/(values[1]+.05)>=4.5);
     assert.ok(visual.opacity>=0&&visual.opacity<=.28);
   }
@@ -161,7 +166,7 @@ test('los diez estilos de tarjetas conservan su apariencia, contraste y persiste
       assert.equal(visual.pattern,pattern);
       for(const step of [0,.25,.5,.75,1]){
         const opacity=visual.opacity*step;
-        const decorated=luminance(rgb(background).map((c,i)=>c*(1-opacity)+rgb(accent)[i]*opacity));
+        const decorated=luminance(rgb(visual.surface).map((c,i)=>c*(1-opacity)+rgb(accent)[i]*opacity));
         const text=luminance(rgb(visual.text));
         assert.ok((Math.max(decorated,text)+.05)/(Math.min(decorated,text)+.05)>=4.5);
       }
@@ -173,4 +178,21 @@ test('los diez estilos de tarjetas conservan su apariencia, contraste y persiste
   for(const pattern of expected)assert.deepEqual(reopened.products.find(p=>p.id===pattern).appearance,{backgroundColor:'#98224B',accentColor:'#F9ADC9',pattern,textColor:'#FFFFFF'});
   assert.equal(repo.load('another-owner').products.length,1);
   assert.throws(()=>saveManualProduct(data,{...newProductDraft(),name:'Cuenta ficticia',appearance:{backgroundColor:'#98224B',pattern:'unknown'}},'invalid',false),/diseño válido/);
+});
+test('texto blanco automático en verde intenso, elección explícita y contraste conservado al guardar',()=>{
+  const background='#3D9D0A', accent='#B1E68B';
+  const auto=cardVisual({backgroundColor:background,accentColor:accent,pattern:'facets',textColor:'#000000'});
+  assert.equal(auto.text,'#FFFFFF'); // A legacy cached color is not a manual preference.
+  assert.equal(auto.background,background);
+  assert.notEqual(auto.surface,background);
+  const l=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4).reduce((s,c,i)=>s+c*[.2126,.7152,.0722][i],0);
+  for(const textColor of ['#FFFFFF','#000000','#9934CD','#777777']){
+    const custom={backgroundColor:background,accentColor:accent,pattern:'facets',textColorMode:'custom',textColor};
+    const visual=cardVisual(custom);
+    assert.equal(visual.text,textColor);
+    assert.ok((Math.max(l(visual.surface),l(textColor))+.05)/(Math.min(l(visual.surface),l(textColor))+.05)>=4.5);
+    const saved=saveManualProduct(emptyFinancialData(owner),{...cardDraft(),appearance:custom},'card',false).products.find(p=>p.id==='card');
+    assert.deepEqual(saved.appearance,custom);
+  }
+  assert.throws(()=>saveManualProduct(emptyFinancialData(owner),{...cardDraft(),appearance:{backgroundColor:background,textColorMode:'custom',textColor:'white'}},'bad',false),/texto HEX/);
 });

@@ -48,13 +48,13 @@ export function groupFinancialProducts(products: FinancialProduct[]) {
 /** Canonical product directory order for navigation and the accounts catalog. */
 export function financialProductSections(products: FinancialProduct[], showEmpty = false) {
   const groups = groupFinancialProducts(products);
-  return [
-    { key: 'credit-card', title: 'Tarjetas de crédito', subtitle: 'Cupo disponible en tus tarjetas', products: groups.creditCards, empty: 'Sin tarjetas de crédito' },
-    { key: 'depositary', title: 'Cuentas de depósito', subtitle: 'Saldos de tus cuentas bancarias y billeteras digitales', products: groups.accounts, empty: 'Sin cuentas de depósito' },
-    { key: 'credit-line', title: 'Líneas de crédito', subtitle: 'Cupo disponible en tus líneas de crédito', products: groups.creditLines, empty: 'Sin líneas de crédito' },
-    { key: 'cash', title: 'Efectivo', subtitle: 'Tu dinero físico', products: groups.cash, empty: 'Sin efectivo' },
-    { key: 'other', title: 'Otros productos', subtitle: '', products: groups.other, empty: '' },
-  ].filter(group => group.products.length > 0 || (showEmpty && group.key !== 'other'));
+  return ([
+    { key: 'credit-card', title: 'Tarjetas de crédito', subtitle: 'Cupo disponible en tus tarjetas', products: groups.creditCards, empty: 'Sin tarjetas de crédito', addLabel: 'Agregar tarjeta de crédito' },
+    { key: 'depositary', title: 'Cuentas de depósito', subtitle: 'Saldos de tus cuentas bancarias y billeteras digitales', products: groups.accounts, empty: 'Sin cuentas de depósito', addLabel: 'Agregar cuenta de depósito' },
+    { key: 'credit-line', title: 'Líneas de crédito', subtitle: 'Cupo disponible en tus líneas de crédito', products: groups.creditLines, empty: 'Sin líneas de crédito', addLabel: 'Agregar línea de crédito' },
+    { key: 'cash', title: 'Efectivo', subtitle: 'Tu dinero físico', products: groups.cash, empty: 'Sin efectivo', addLabel: undefined },
+    { key: 'other', title: 'Otros productos', subtitle: '', products: groups.other, empty: '', addLabel: 'Agregar otro producto' },
+  ] as const).filter(group => group.products.length > 0 || (showEmpty && group.key !== 'other'));
 }
 
 export type CategorySpend = { id: string; name: string; color: string; icon?: string; amount: number; direct: number; children: { id: string; name: string; color: string; icon?: string; amount: number }[] };

@@ -1,13 +1,14 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Check, ChevronLeft, ChevronRight, CreditCard, Landmark, Moon, Pencil, Star, Sun, Wallet, X, type LucideIcon } from 'lucide-react';
 import { useTheme } from '../app/providers';
 import { clp, dateLabel, formatMoney, monthLabel, addMonths, productLabel, signedMoney, isInternalTransfer } from '../domain/finance';
 import type { Category, FinancialProduct, Transaction } from '../domain/models';
 import { CategoryIcon } from './category-icons';
 import { categoryChoiceGroups, categoryPathName } from '../domain/categories';
-import { isCreditProduct } from '../domain/products';
+import { availableCredit, creditExcess, isCreditProduct } from '../domain/products';
 import { isCommitmentDate } from '../domain/commitments';
 import { productAppearanceProps } from './product-appearance';
+import { useModalDialog, type CloseDialog } from './modal-dialog';
 
 export function CategorySelect({ categories, usage, value, onChange }: { categories: Category[]; usage: 'income' | 'expense'; value: string; onChange: (value: string) => void }) {
   const contextId = useId();
@@ -71,7 +72,7 @@ export function ProductCard({ product, onClick, onEdit, onDefault, selected = fa
 }) {
   const isCredit = isCreditProduct(product);
   const credit = isCredit ? product.creditBalances.find(c => c.currency === 'CLP') ?? product.creditBalances[0] : undefined;
-  const balance = isCredit ? credit && { minor: credit.availableMinor, currency: credit.currency } : product.availableBalance;
+  const balance = isCredit ? credit && { minor: availableCredit(credit.limitMinor,credit.usedMinor), currency: credit.currency } : product.availableBalance;
   const Icon = product.type === 'credit-card' ? CreditCard : product.type === 'credit-line' ? ArrowLeftRight : product.type === 'cash' ? Wallet : Landmark;
   const variant = product.type === 'credit-card' ? 'product-card--credit' : product.type === 'credit-line' ? 'product-card--line' : '';
   const label = isCredit ? credit?.currency === 'CLP' ? 'Cupo nacional disponible' : credit ? `Cupo disponible en ${credit.currency}` : 'Cupo disponible' : 'Saldo disponible';
@@ -79,21 +80,27 @@ export function ProductCard({ product, onClick, onEdit, onDefault, selected = fa
   const name=product.alias || product.name || 'Nombre del producto';
   const actions=!!(onEdit||onDefault);
   const cardClass=`product-card ${variant}${appearance.className}${actions?' has-card-actions':''}`;
+  const dueDate=product.type==='credit-card'&&isCommitmentDate(product.paymentDueDate)?product.paymentDueDate:undefined;
+  const brand=product.cardBrand&&product.cardBrand!=='UNKNOWN'?product.cardBrand:undefined;
+  const usedPercent=credit?(credit.limitMinor?Math.min(100,credit.usedMinor/credit.limitMinor*100):credit.usedMinor>0?100:0):0;
+  const describeCredit=credit?`, utilizado ${formatMoney({minor:credit.usedMinor,currency:credit.currency})}, límite ${formatMoney({minor:credit.limitMinor,currency:credit.currency})}${creditExcess(credit)>0?', cupo excedido en '+formatMoney({minor:creditExcess(credit),currency:credit.currency}):''}`:'';
   const content=<>
-    <span className="product-heading"><span className="product-icon"><Icon size={19} strokeWidth={1.75}/></span>{!actions&&onClick&&<ArrowUpRight size={16} className="product-arrow"/>}</span>
-    <span className="product-institution">{product.institutionName || productLabel[product.type]}</span>
-    <strong className="product-name">{name}</strong>
-    <span className="product-label">{label}</span>
-    <strong className="product-amount">{balance ? formatMoney(balance) : 'No informado'}</strong>
-    {credit&&<span className="product-meta">Utilizado {formatMoney({minor:credit.usedMinor,currency:credit.currency})} de {formatMoney({minor:credit.limitMinor,currency:credit.currency})}</span>}
-    {credit&&credit.availableMinor<0&&<span className="product-meta credit-excess-label">Cupo excedido en {formatMoney({minor:-credit.availableMinor,currency:credit.currency})}</span>}
-    {isCredit&&product.creditBalances.filter(b=>b.currency!==credit?.currency).map(b=><span className="product-meta" key={b.currency}>Disponible {formatMoney({minor:b.availableMinor,currency:b.currency})}{b.availableMinor<0?' · Cupo excedido':''}</span>)}
-    {product.type==='credit-card'&&product.paymentDueDate&&isCommitmentDate(product.paymentDueDate)&&<span className="product-meta">Vence el {dateLabel(product.paymentDueDate)} {product.paymentDueDate.slice(0,4)}</span>}
-    {association&&<span className="product-meta product-association">{association}</span>}
-    {(product.last4||product.cardBrand&&product.cardBrand!=='UNKNOWN')&&<span className="product-last4">{product.cardBrand&&product.cardBrand!=='UNKNOWN'?product.cardBrand+' ':''}{product.last4?'•••• '+product.last4:''}</span>}
+    <span className="product-heading"><span className="product-icon"><Icon size={21} strokeWidth={1.75}/></span><span className="product-identity"><span className="product-institution">{product.institutionName || productLabel[product.type]}</span><strong className="product-name">{name}</strong></span>{!actions&&onClick&&<ArrowUpRight size={16} className="product-arrow"/>}</span>
+    <span className="product-balance"><span className="product-label">{label}</span><strong className="product-amount">{balance ? formatMoney(balance) : 'No informado'}</strong></span>
+    {credit&&<span className="product-credit-usage">
+      <span className="product-credit-metrics"><span><small>Utilizado</small><strong>{formatMoney({minor:credit.usedMinor,currency:credit.currency})}</strong></span><span><small>Límite</small><strong>{formatMoney({minor:credit.limitMinor,currency:credit.currency})}</strong></span></span>
+      <span className="product-credit-track" aria-hidden="true"><i className={creditExcess(credit)>0?'is-over-limit':''} style={{width:usedPercent+'%'}}/></span>
+      {creditExcess(credit)>0&&<span className="product-excess"><span className="credit-excess-label">Cupo excedido en {formatMoney({minor:creditExcess(credit),currency:credit.currency})}</span></span>}
+    </span>}
+    {isCredit&&product.creditBalances.filter(b=>b.currency!==credit?.currency).map(b=><span className="product-other-currency" key={b.currency}><span className="product-meta">Disponible {b.currency}</span><strong>{formatMoney({minor:availableCredit(b.limitMinor,b.usedMinor),currency:b.currency})}</strong>{creditExcess(b)>0&&<small className="credit-excess-label">Excedido en {formatMoney({minor:creditExcess(b),currency:b.currency})}</small>}</span>)}
+    {(dueDate||association||brand||product.last4)&&<span className="product-card-footer">
+      {dueDate&&<span className="product-meta">Vence el {dateLabel(dueDate)} {dueDate.slice(0,4)}</span>}
+      {association&&<span className="product-meta product-association">{association}</span>}
+      {(brand||product.last4)&&<span className="product-last4">{brand}{brand&&product.last4?' · ':''}{product.last4?'•••• '+product.last4:''}</span>}
+    </span>}
   </>;
   return <div className={`product-card-shell${preview?' product-preview-shell':''}`}>
-    {onClick?<button type="button" className={cardClass} style={appearance.style} onClick={onClick} aria-label={name+', '+label+': '+(balance?formatMoney(balance):'No informado')+'. Ver detalle'}>{content}</button>:<div className={cardClass} style={appearance.style}>{content}</div>}
+    {onClick?<button type="button" className={cardClass} style={appearance.style} onClick={onClick} aria-label={name+', '+label+': '+(balance?formatMoney(balance):'No informado')+describeCredit+'. Ver detalle'}>{content}</button>:<div className={cardClass} style={appearance.style}>{content}</div>}
     {actions&&<div className="product-card-actions">
       {onEdit&&<button type="button" className="product-card-action" title="Editar producto" aria-label={'Editar '+name} onClick={onEdit}><Pencil size={15}/></button>}
       {onDefault&&<button type="button" className={`product-card-action product-star${selected?' is-default':''}`} title={selected?'Producto predeterminado para gastos':'Usar como predeterminado para gastos'} aria-label={name+': predeterminado para gastos'} aria-pressed={selected} onClick={onDefault}><Star size={18} fill={selected?'currentColor':'none'}/></button>}
@@ -104,40 +111,16 @@ export function TransactionList({ transactions, categories, products, compact = 
   if (!transactions.length) return <Empty title="No hay movimientos" text="Los registros de este periodo aparecerán aquí."/>;
   return <div className="transaction-list">{transactions.map(t => { const transfer = isInternalTransfer(t), positive = t.amount.minor > 0, account = products.find(p => p.id === t.productId); const Icon = transfer ? ArrowLeftRight : positive ? ArrowDownLeft : ArrowUpRight; return <div className="transaction-row" key={t.id}><span className={`transaction-icon ${transfer ? 'neutral' : positive ? 'income' : 'expense'}`}><Icon size={17} strokeWidth={1.8}/></span><div className="transaction-name"><strong>{t.name}</strong><small>{categoryPathName(categories, t.categoryId)}{!compact && ` · ${account?.name ?? 'Producto'}`}</small></div>{!compact && <span className="transaction-date hide-small">{dateLabel(t.date)}</span>}<div className="transaction-value"><strong className={transfer ? 'muted-text' : positive ? 'income-text' : 'expense-text'}>{signedMoney(t.amount)}</strong>{compact && <small>{dateLabel(t.date)}</small>}</div></div>; })}</div>;
 }
-export function SideDrawer({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null);
+export function SideDrawer({ title, children, onClose }: { title: string; children: ReactNode | ((close: CloseDialog) => ReactNode); onClose: () => void }) {
   const titleId = useId();
-  const backdropPress = useRef(false);
-
-  useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog) return;
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    if (!dialog.open) dialog.showModal();
-    return () => {
-      if (dialog.open) dialog.close();
-      document.body.style.overflow = previousOverflow;
-      if (opener?.isConnected) opener.focus({ preventScroll: true });
-    };
-  }, []);
+  const {close, dialogProps} = useModalDialog(onClose);
 
   return <dialog
-    ref={ref}
+    {...dialogProps}
     className="side-drawer"
     aria-labelledby={titleId}
-    onCancel={event => { event.preventDefault(); onClose(); }}
-    onPointerDown={event => {
-      const rect = event.currentTarget.getBoundingClientRect();
-      backdropPress.current = event.target === event.currentTarget && (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom);
-    }}
-    onClick={event => {
-      if (backdropPress.current && event.target === event.currentTarget) onClose();
-      backdropPress.current = false;
-    }}
   >
-    <header className="side-drawer-header"><h2 id={titleId}>{title}</h2><button type="button" className="icon-button" onClick={onClose} aria-label="Cerrar panel"><X size={20}/></button></header>
-    <div className="side-drawer-body">{children}</div>
+    <header className="side-drawer-header"><h2 id={titleId}>{title}</h2><button type="button" className="icon-button" onClick={()=>close()} aria-label="Cerrar panel"><X size={20}/></button></header>
+    <div className="side-drawer-body">{typeof children === 'function' ? children(close) : children}</div>
   </dialog>;
 }

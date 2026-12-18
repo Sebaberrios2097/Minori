@@ -2,6 +2,7 @@ import type { Currency, DemoData, FinancialProduct, Transaction, TransactionKind
 import { isAssignableCategory } from './categories.ts';
 import { isCommitmentDate } from './commitments.ts';
 import { currencyFactors, isInternalTransfer, isSupportedProduct, moneyDate, spendable } from './finance.ts';
+import { clpInputDigits } from './money-input.ts';
 
 export type MovementKind = Exclude<TransactionKind, 'card-payment'>;
 export interface MovementDraft {
@@ -57,7 +58,8 @@ export function movementAmountInput(minor:number,currency:Currency) {
 
 export function parseMovementMinor(input:string,currency:Currency) {
   const digits=Math.log10(currencyFactors[currency]);
-  const match=input.trim().replace(',','.').match(/^(\d+)(?:\.(\d+))?$/);
+  const text=currency==='CLP'?clpInputDigits(input):input.trim().replace(',','.');
+  const match=text?.match(/^(\d+)(?:\.(\d+))?$/);
   if(!match||((match[2]?.length??0)>digits)) return NaN;
   const result=Number(match[1]+(match[2]??'').padEnd(digits,'0'));
   return Number.isSafeInteger(result)&&result>0?result:NaN;

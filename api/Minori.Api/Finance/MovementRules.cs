@@ -1,0 +1,96 @@
+using System.Numerics;
+
+namespace Minori.Api.Finance;
+
+public static partial class FinanceRules
+{
+    static bool Internal(Transaction t) => t.Kind is "transfer" or "card-payment";
+    static void ValidateTransaction(Transaction t,FinancialData d)
+    {
+        Require(Id(t.Id)&&Text(t.Name,90)&&Text(t.Description,90)&&Optional(t.Note,200)&&Date(t.Date)&&t.Source=="manual"&&t.Amount!=null&&Currencies.Contains(t.Amount.Currency)&&Signed(t.Amount.Minor),"Movimiento inválido.");
+        var p=FindProduct(d,t.ProductId);
+        var kind=t.Kind;
+        Require(kind is "expense" or "income" or "transfer" or "card-payment","Tipo de movimiento inválido.");
+        Require(kind!="expense"||t.Amount!.Minor<0,"El gasto debe ser negativo.");
+        Require(kind!="income"||t.Amount!.Minor>0,"El ingreso debe ser positivo.");
+        Require(Internal(t)?Id(t.CounterpartId):t.CounterpartId==null,"Vínculo de transferencia inválido.");
+        Require(Eligible(p,t.Amount!.Minor<0&&Internal(t)?"transfer":kind=="income"?"income":"expense",t.Amount.Currency),"Producto no compatible con el movimiento.");
+        CategoryAllowed(d,t.CategoryId,kind=="card-payment"?"transfer":kind);
+    }
+    static void ValidatePair(Transaction t,Transaction counterpart,FinancialData d)
+    {
+        Require(t.Id!=counterpart.Id&&t.CounterpartId==counterpart.Id&&counterpart.CounterpartId==t.Id&&t.ProductId!=counterpart.ProductId&&t.Kind==counterpart.Kind&&t.Date==counterpart.Date&&t.Amount.Currency==counterpart.Amount.Currency&&t.Amount.Minor==-counterpart.Amount.Minor,"La transferencia requiere dos movimientos opuestos y vinculados.");
+        var destination=FindProduct(d,t.Amount.Minor>0?t.ProductId:counterpart.ProductId);
+        Require(t.Kind==(Credit(destination)?"card-payment":"transfer"),"Tipo de transferencia incompatible con el destino.");
+    }
+    static FinancialData ApplyDeltas(FinancialData d,Transaction[] before,Transaction[] after)
+    {
+        var deltas=new Dictionary<(string,string),BigInteger>();
+        foreach(var (records,sign) in new[]{(before,-1),(after,1)})
+            foreach(var t in records){var key=(t.ProductId,t.Amount.Currency);deltas[key]=deltas.GetValueOrDefault(key)+(BigInteger)t.Amount.Minor*sign;}
+        var products=d.Products.Select(p=>
+        {
+            foreach(var ((id,currency),delta) in deltas)
+            {
+                if(id!=p.Id||delta==0)continue;
+                Require(p.Active&&BigInteger.Abs(delta)<=MaxMinor,"Operación fuera del rango permitido.");
+                if(Credit(p))
+                {
+                    var b=p.CreditBalances.SingleOrDefault(b=>b.Currency==currency)??throw new FinanceException("No existe cupo en esta moneda.");
+                    var used=(BigInteger)b.UsedMinor-delta;
+                    Require(used>=0&&used<=Math.Max(b.LimitMinor,b.UsedMinor),"La operación supera los límites del cupo.");
+                    p=p with {CreditBalances=p.CreditBalances.Select(v=>v.Currency==currency?v with{UsedMinor=(long)used,AvailableMinor=Math.Max(0,v.LimitMinor-(long)used)}:v).ToArray()};
+                }
+                else
+                {
+                    var balance=Need(p.AvailableBalance);
+                    var next=(BigInteger)balance.Minor+delta;
+                    Require(balance.Currency==currency&&next>=0&&next<=MaxMinor,"No hay saldo disponible para este movimiento.");
+                    p=p with{AvailableBalance=balance with{Minor=(long)next}};
+                }
+            }
+            return p;
+        }).ToArray();
+        return d with {Products=products};
+    }
+    static FinancialData CreateMovement(FinancialData d,Transaction[] entries)
+    {
+        Require(entries.Length is 1 or 2&&entries.All(t=>t!=null)&&entries.Select(t=>t.Id).Distinct().Count()==entries.Length&&!entries.Any(t=>d.Transactions.Any(o=>o.Id==t.Id)),"Identificadores de movimiento inválidos o duplicados.");
+        foreach(var t in entries){ValidateTransaction(t,d);Require(t.Amount.Currency=="CLP","Los nuevos movimientos manuales son en CLP.");}
+        if(entries.Length==2){Require(entries.All(Internal),"Solo una transferencia admite dos registros.");ValidatePair(entries[0],entries[1],d);}
+        else Require(!Internal(entries[0]),"La transferencia requiere una contraparte.");
+        return ApplyDeltas(d,[],entries) with {Transactions=[..entries,..d.Transactions]};
+    }
+    static FinancialData EditMovement(FinancialData d,string? id,MovementEdit edit)
+    {
+        var t=d.Transactions.SingleOrDefault(t=>t.Id==id)??throw new FinanceException("Movimiento no disponible.");
+        Require(Text(edit.Name,90)&&Optional(edit.Note,200),"Revisa nombre y notas.");
+        var updated=t with{Name=edit.Name.Trim(),Note=NullIfEmpty(edit.Note),CategoryId=NullIfEmpty(edit.CategoryId)};
+        Transaction[] before=[t],after=[updated];
+        if(edit.Financial is {} f)
+        {
+            Require(Date(f.Date)&&Positive(f.Minor),"Fecha o monto inválido.");
+            var source=FindProduct(d,f.ProductId);
+            if(Internal(t))
+            {
+                var partner=d.Transactions.SingleOrDefault(x=>x.Id==t.CounterpartId)??throw new FinanceException("Contraparte no disponible.");
+                ValidatePair(t,partner,d);
+                var target=FindProduct(d,f.DestinationId);
+                Require(f.Kind=="transfer"&&source.Id!=target.Id&&Eligible(source,"transfer",t.Amount.Currency)&&Eligible(target,"expense",t.Amount.Currency),"Origen o destino inválido.");
+                var origin=t.Amount.Minor<0?t:partner;var dest=t.Amount.Minor>0?t:partner;
+                var kind=Credit(target)?"card-payment":"transfer";
+                before=[origin,dest];after=[origin with{ProductId=source.Id,Kind=kind,Date=f.Date,Amount=new(t.Amount.Currency,-f.Minor)},
+                    dest with{ProductId=target.Id,Kind=kind,Date=f.Date,Amount=new(t.Amount.Currency,f.Minor)}];
+                after=after.Select(m=>m.Id==t.Id?m with{Name=updated.Name,Note=updated.Note,CategoryId=updated.CategoryId}:m).ToArray();
+            }
+            else
+            {
+                Require((f.Kind is "income" or "expense")&&Eligible(source,f.Kind,t.Amount.Currency),"Producto o tipo incompatible.");
+                after=[updated with{ProductId=source.Id,Kind=f.Kind,Date=f.Date,Amount=new(t.Amount.Currency,f.Kind=="expense"?-f.Minor:f.Minor)}];
+            }
+        }
+        foreach(var m in after)ValidateTransaction(m,d);
+        var replacements=after.ToDictionary(t=>t.Id);
+        return ApplyDeltas(d,before,after) with {Transactions=d.Transactions.Select(t=>replacements.GetValueOrDefault(t.Id,t)).ToArray()};
+    }
+}

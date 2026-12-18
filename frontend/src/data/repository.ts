@@ -1,12 +1,16 @@
 import type { DemoData, FinancialProduct, Transaction } from '../domain/models';
 import { migrateRootAssignments, validateCategoryAssignments } from '../domain/categories.ts';
+import { addBaseCategories } from '../domain/base-categories.ts';
 import { validateCommitmentSchedule } from '../domain/commitments.ts';
-import { validateProductChanges } from '../domain/products.ts';
+import { availableCredit, migrateCreditAvailability, validateProductChanges } from '../domain/products.ts';
 import { buildMovementEdit, movementSources, type MovementEdit } from '../domain/movements.ts';
 
 /** Separate namespace: never import or migrate old demo profiles. */
 export function emptyFinancialData(userId: string): DemoData {
   return ensureDefaultCash({ products: [], instruments: [], transactions: [], categories: [], commitments: [] }, userId);
+}
+export function initialFinancialData(userId: string): DemoData {
+  return addBaseCategories(emptyFinancialData(userId),userId);
 }
 
 /** Provision the base cash wallet, including migration of older demo profiles. */
@@ -38,7 +42,7 @@ export function ensureDefaultCash(data: DemoData, userId: string): DemoData {
   return { ...data, products: [...data.products, cash] };
 }
 
-export function createFinancialRepository(storage: () => Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>, initial = emptyFinancialData, namespace = 'minori:local:finance:v1:') {
+export function createFinancialRepository(storage: () => Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>, initial = emptyFinancialData, namespace = 'minori:local:finance:v1:', resetInitial = initial) {
   const key = (id: string) => namespace + id;
   const repository = {
   load(userId: string): DemoData {
@@ -48,7 +52,7 @@ export function createFinancialRepository(storage: () => Pick<Storage, 'getItem'
     if (!parsed || !['products', 'instruments', 'transactions', 'categories', 'commitments'].every(field => Array.isArray(parsed[field as keyof DemoData]))) {
       throw new Error('No se pudieron leer los datos locales. No se han reemplazado.');
     }
-    return ensureDefaultCash(migrateRootAssignments(parsed), userId);
+    return ensureDefaultCash(migrateCreditAvailability(migrateRootAssignments(parsed)), userId);
   },
   save(userId: string, data: DemoData, previousData?: DemoData): DemoData {
     const previous = ensureDefaultCash(previousData ?? repository.load(userId), userId);
@@ -82,7 +86,7 @@ export function createFinancialRepository(storage: () => Pick<Storage, 'getItem'
     return normalized;
   },
   reset(userId: string): DemoData {
-    const data = initial(userId);
+    const data = resetInitial(userId);
     storage().setItem(key(userId), JSON.stringify(data));
     return data;
   },
@@ -91,7 +95,9 @@ export function createFinancialRepository(storage: () => Pick<Storage, 'getItem'
   return repository;
 }
 
-export const localRepository = createFinancialRepository(() => localStorage);
+export const localRepository = createFinancialRepository(() => localStorage, initialFinancialData, 'minori:local:finance:v1:', emptyFinancialData);
+
+export const apiLocalRepository = createFinancialRepository(() => localStorage, initialFinancialData, 'minori:api-test:finance:v1:', emptyFinancialData);
 
 export function applyTransactions(data: DemoData, transactions: Transaction[]): DemoData {
   if (transactions.some(t => !Number.isSafeInteger(t.amount.minor) || t.amount.minor === 0)) throw new Error('El monto debe ser un entero válido y mayor que cero.');
@@ -140,7 +146,7 @@ function updateProduct(product: FinancialProduct, transaction: Transaction) {
     // A reduced limit can leave an existing excess. Accept payments and corrections
     // that reduce it, but do not authorize additional usage beyond available credit.
     if (!Number.isSafeInteger(used) || used < 0 || used > Math.max(balance.limitMinor, balance.usedMinor)) throw new Error('La operación supera los límites del cupo.');
-    balance.usedMinor = used; balance.availableMinor = balance.limitMinor - used;
+    balance.usedMinor = used; balance.availableMinor = availableCredit(balance.limitMinor, used);
   } else {
     if (!product.availableBalance || product.availableBalance.currency !== amount.currency) throw new Error('La moneda debe coincidir con la cuenta.');
     product.availableBalance = { ...product.availableBalance, minor: product.availableBalance.minor + amount.minor };

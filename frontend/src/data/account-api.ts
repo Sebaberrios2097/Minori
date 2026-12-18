@@ -1,0 +1,56 @@
+import type { Category, Commitment, CreditStatement, DemoData, FinancialProduct, Session, Transaction, UserProfile } from '../domain/models';
+import type { MovementEdit } from '../domain/movements';
+import type { LocalAccountInfo, Registration } from './local-accounts';
+
+export type AccountSession = { session: Session; user: UserProfile };
+export type FinancialSnapshot = { revision: number; data: DemoData };
+export type FinanceCommand =
+  | { kind: 'save-product'; product: FinancialProduct }
+  | { kind: 'default-product'; productId: string }
+  | { kind: 'save-category'; category: Category }
+  | { kind: 'delete-category'; categoryId: string }
+  | { kind: 'base-categories' }
+  | { kind: 'create-movement'; transactions: Transaction[] }
+  | { kind: 'edit-movement'; movementId: string; edit: MovementEdit }
+  | { kind: 'create-commitment'; commitment: Commitment }
+  | { kind: 'record-statement'; productId: string; statement: CreditStatement; editingDate?: string }
+  | { kind: 'reset' };
+
+export class ApiError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) { super(message); this.status = status; }
+}
+
+async function request<T>(path: string, method = 'GET', body?: unknown, owner?: string): Promise<T> {
+  const response = await fetch('/api/v1' + path, {
+    method, credentials: 'same-origin', cache: 'no-store',
+    headers: { 'X-Minori-Request': '1', ...(owner ? { 'X-Minori-Owner': owner } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  }).catch(() => { throw new Error('No se pudo conectar con la API de Minori.'); });
+  if (!response.ok) {
+    const problem = await response.json().catch(() => null);
+    throw new ApiError(response.status, response.status === 429 ? 'Demasiados intentos. Intenta nuevamente en un minuto.' :
+      response.status === 401 ? 'Tu sesión no está disponible.' : problem?.detail ?? 'No se pudo completar la solicitud.');
+  }
+  if (response.status === 204) return undefined as T;
+  return response.json() as Promise<T>;
+}
+async function optionalSession(path: string, method = 'GET', body?: unknown) {
+  try { return await request<AccountSession>(path, method, body); }
+  catch (error) { if (error instanceof ApiError && error.status === 401) return null; throw error; }
+}
+export const accountApi = {
+  session: () => optionalSession('/auth/session'),
+  login: (email: string, password: string) => optionalSession('/auth/login', 'POST', { email, password }),
+  register: (input: Registration) => request<AccountSession>('/auth/register', 'POST', input),
+  logout: (owner?: string) => request<void>('/auth/logout', 'POST', undefined, owner),
+  info: (owner: string) => request<LocalAccountInfo>('/account', 'GET', undefined, owner),
+  changeAlias: (owner: string, alias: string) => request<UserProfile>('/account/alias', 'PATCH', { alias }, owner),
+  analytics: (owner: string, active: boolean) => request<LocalAccountInfo>('/account/analytics', 'PATCH', { active }, owner),
+  remove: (owner: string) => request<void>('/account', 'DELETE', undefined, owner),
+};
+export const financeApi = {
+  load: (owner: string) => request<FinancialSnapshot>('/finance', 'GET', undefined, owner),
+  execute: (owner: string, revision: number, command: FinanceCommand) =>
+    request<FinancialSnapshot>('/finance/commands', 'POST', { ...command, revision }, owner),
+};

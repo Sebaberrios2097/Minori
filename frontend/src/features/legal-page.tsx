@@ -1,8 +1,9 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useId, useRef, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Download, X } from 'lucide-react';
 import { useSession } from '../app/providers';
 import { Brand, ThemeButton } from '../components/ui';
+import { useModalDialog } from '../components/modal-dialog';
 import { readDraft } from '../legal/draft-parser';
 import privacySource from '../legal/privacy-policy.md?raw';
 import termsSource from '../legal/terms-of-use.md?raw';
@@ -10,8 +11,8 @@ import privacyUrl from '../legal/privacy-policy.md?url';
 import termsUrl from '../legal/terms-of-use.md?url';
 
 const documents = {
-  privacy: { ...readDraft(privacySource), url: privacyUrl, filename: 'politica-privacidad-minori-v0.3.md' },
-  terms: { ...readDraft(termsSource), url: termsUrl, filename: 'terminos-condiciones-minori-v0.3.md' },
+  privacy: { ...readDraft(privacySource), url: privacyUrl, filename: 'politica-privacidad-minori-v0.4.md' },
+  terms: { ...readDraft(termsSource), url: termsUrl, filename: 'terminos-condiciones-minori-v0.4.md' },
 };
 
 function LegalBlock({ text }: { text: string }) {
@@ -75,32 +76,17 @@ export function LegalPage({ kind }: { kind: LegalKind }) {
 
 /** Read the same versioned legal draft without leaving the registration form. */
 export function LegalDocumentDialog({ kind, onClose }: { kind: LegalKind; onClose: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
-  useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog) return;
-    const opener = window.document.activeElement instanceof HTMLElement ? window.document.activeElement : null;
-    const previousOverflow = window.document.body.style.overflow;
-    window.document.body.style.overflow = 'hidden';
-    if (!dialog.open) dialog.showModal();
-    titleRef.current?.focus({ preventScroll: true });
-    return () => {
-      if (dialog.open) dialog.close();
-      window.document.body.style.overflow = previousOverflow;
-      if (opener?.isConnected) opener.focus({ preventScroll: true });
-    };
-  }, []);
-
-  return <dialog ref={ref} className="legal-dialog" aria-labelledby={titleId} onCancel={event => { event.preventDefault(); onClose(); }}>
+  const {close,dialogProps} = useModalDialog(onClose,titleRef);
+  return <dialog {...dialogProps} className="legal-dialog" aria-labelledby={titleId}>
     <header className="legal-dialog-header">
       <h2 ref={titleRef} id={titleId} tabIndex={-1}>{documents[kind].title}</h2>
-      <button type="button" className="icon-button" aria-label="Cerrar documento" onClick={onClose}><X size={22}/></button>
+      <button type="button" className="icon-button" aria-label="Cerrar documento" onClick={()=>close()}><X size={22}/></button>
     </header>
     <article className="legal-article legal-draft legal-dialog-body" aria-labelledby={titleId}>
       <LegalDocumentBody kind={kind} modal/>
     </article>
-    <footer className="legal-dialog-footer"><button type="button" className="button secondary" onClick={onClose}>Volver al registro</button></footer>
+    <footer className="legal-dialog-footer"><button type="button" className="button secondary" onClick={()=>close()}>Volver al registro</button></footer>
   </dialog>;
 }

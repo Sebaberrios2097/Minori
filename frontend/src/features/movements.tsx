@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Plus, Search, X, ChevronRight, Pencil, Check } from 'lucide-react';
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarDays, Plus, Search, X, ChevronRight, Pencil, Check } from 'lucide-react';
 import { useData } from '../app/providers';
 import { Empty, MonthPicker, SideDrawer } from '../components/ui';
 import { CategoryPill, PaymentProductFace, ProductGlyph, ProductCarousel } from '../components/movement-ui';
+import { AmountInput } from '../components/amount-input';
 import { clp, currentMonth, formatMoney, isInternalTransfer, monthLabel, productPath, signedMoney, summarizeMonth } from '../domain/finance';
 import { categoryPathName } from '../domain/categories';
 import { groupMovementsByDate, isMovementProduct, movementAmountInput, movementEditContext, movementKindLabel, parseMovementMinor, type MovementDraft, type MovementEdit, type MovementKind } from '../domain/movements';
 import type { DemoData, Transaction } from '../domain/models';
-import { editTransaction } from '../data/repository';
+
 import { CategoryChooser, MovementForm } from './movement-editor';
 
 function longDate(date:string){return new Intl.DateTimeFormat('es-CL',{dateStyle:'long',timeZone:'UTC'}).format(new Date(date+'T00:00:00Z'));}
@@ -45,7 +46,7 @@ function MovementDetail({transaction:t,onSaved}:{transaction:Transaction;onSaved
     change({kind,category:'',productId:eligible.some(p=>p.id===draft.productId)?draft.productId:eligible[0]?.id??''});
     setCategoryOpen(false);setExpanded(null);
   };
-  const submit=(event:FormEvent)=>{
+  const submit=async (event:FormEvent)=>{
     event.preventDefault();setError('');
     const patch:MovementEdit={name:editing?draft.name:t.name,note:draft.note,categoryId:editing?draft.category:t.categoryId};
     if(editing&&context.financialEditable){
@@ -54,8 +55,8 @@ function MovementDetail({transaction:t,onSaved}:{transaction:Transaction;onSaved
       if(draft.date!==before.date||minor!==Math.abs(t.amount.minor)||draft.kind!==before.kind||draft.productId!==before.productId||draft.toId!==before.toId)patch.financial={date:draft.date,minor,kind:draft.kind,productId:draft.productId,destinationId:draft.toId};
     }
     try{
-      let nextDraft=draft;
-      update(d=>{const next=editTransaction(d,t.id,patch);nextDraft=detailDraft(next,next.transactions.find(m=>m.id===t.id)!);return next;});
+      const next=await update({kind:'edit-movement',movementId:t.id,edit:patch});
+      const nextDraft=detailDraft(next,next.transactions.find(m=>m.id===t.id)!);
       setDraft(nextDraft);setEditing(false);setCategoryOpen(false);setExpanded(null);setSaved(true);onSaved(nextDraft.date);
     }catch(err){setError(err instanceof Error?err.message:'No pudimos guardar los cambios.');}
   };
@@ -81,7 +82,7 @@ function MovementDetail({transaction:t,onSaved}:{transaction:Transaction;onSaved
     <div className="movement-detail-hero">
       {editing&&context.financialEditable&&!context.internal?<div className="movement-kind-switch" role="group" aria-label="Tipo de movimiento">{(['expense','income'] as const).map(kind=><button type="button" key={kind} aria-pressed={draft.kind===kind} onClick={()=>changeKind(kind)}>{kind==='expense'?<ArrowUpRight size={16}/>:<ArrowDownLeft size={16}/>} {movementKindLabel[kind]}</button>)}</div>:<span className={'movement-type-chip tone-'+tone(t)}>{movementKindLabel[t.kind]}</span>}
       {editing?<label className="movement-name-field"><span>Nombre del movimiento</span><input ref={nameInput} value={draft.name} maxLength={90} required onChange={e=>change({name:e.target.value})}/></label>:<h2>{t.name}</h2>}
-      {editing&&context.financialEditable?<><label className="movement-date-field"><span>Fecha</span><input type="date" required value={draft.date} onChange={e=>change({date:e.target.value})}/></label><label className="movement-amount-field"><span>Monto</span><span className="movement-amount-input"><span>{draft.kind==='expense'?'−$':draft.kind==='income'?'+$':'$'}</span><input inputMode="decimal" aria-label="Monto del movimiento" value={draft.amount} required onChange={e=>change({amount:e.target.value})}/><small>{t.amount.currency}</small></span></label></>:<><time dateTime={t.date}>{longDate(t.date)}</time><MovementAmount transaction={t}/><span className="movement-currency">{t.amount.currency}</span></>}
+      {editing&&context.financialEditable?<><label className="movement-date-field"><span>Fecha</span><input type="date" required value={draft.date} onChange={e=>change({date:e.target.value})}/></label><label className="movement-amount-field"><span>Monto</span><span className="movement-amount-input"><span>{draft.kind==='expense'?'−$':draft.kind==='income'?'+$':'$'}</span><AmountInput currency={t.amount.currency} aria-label="Monto del movimiento" value={draft.amount} required onValueChange={amount=>change({amount})}/><small>{t.amount.currency}</small></span></label></>:<><time dateTime={t.date}>{longDate(t.date)}</time><MovementAmount transaction={t}/><span className="movement-currency">{t.amount.currency}</span></>}
       <label className="detail-note" data-note={draft.note}><textarea rows={1} aria-label="Notas" value={draft.note} maxLength={200} placeholder="Agrega notas" onChange={e=>change({note:e.target.value})}/></label>
       {editing&&!context.financialEditable&&<p className="form-help">Puedes editar el nombre, la clasificación y las notas. Los datos financieros originales de este registro se conservan.</p>}
       {editing&&context.financialEditable&&context.internal&&<p className="form-help">Los cambios de monto, fecha y cuentas se aplican a ambos lados de la transferencia.</p>}
@@ -124,7 +125,7 @@ export function Movements(){
   return <>
     <div className={'movement-workspace '+(selected&&wide?'has-detail':'')}>
       <div className="movement-main" role="region" aria-label="Listado de movimientos" tabIndex={wide?0:undefined}>
-        <div className="page-heading movement-page-heading"><div><h1>Movimientos<span className="accent-dot">.</span></h1><p>Registra los ingresos, gastos y transferencias de tus cuentas.</p></div><div className="heading-actions"><MonthPicker month={month} onChange={m=>{setMonth(m);setSelectedId('')}}/><button className="button primary" onClick={()=>setAdding(true)}><Plus size={19}/> Nuevo movimiento</button></div></div>
+        <div className="page-heading movement-page-heading"><div><h1>Movimientos<span className="accent-dot">.</span></h1><p>Registra los ingresos, gastos y transferencias de tus cuentas.</p></div><div className="heading-actions"><MonthPicker month={month} onChange={m=>{setMonth(m);setSelectedId('')}}/><Link to="/calendario" className="button secondary"><CalendarDays size={18}/> Calendario</Link><button className="button primary" onClick={()=>setAdding(true)}><Plus size={19}/> Nuevo movimiento</button></div></div>
         <div className="two-summary"><div className="panel small-summary"><ArrowDownLeft className="income-text"/><span>Ingresos del mes</span><strong className="income-text">{clp(summary.earned)}</strong></div><div className="panel small-summary"><ArrowUpRight className="expense-text"/><span>Gastos del mes</span><strong className="expense-text">{clp(summary.spent)}</strong></div></div>
         <section className="panel movement-ledger">
           <div className="list-controls movement-filters"><label className="search-field"><Search size={18}/><input aria-label="Buscar movimientos" placeholder="Buscar movimientos..." value={search} onChange={e=>{setSearch(e.target.value);setSelectedId('')}}/></label><select aria-label="Tipo de movimiento" value={type} onChange={e=>{setType(e.target.value);setSelectedId('')}}><option value="all">Todos los tipos</option><option value="expense">Gastos</option><option value="income">Ingresos</option><option value="transfer">Transferencias</option></select></div>

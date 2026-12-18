@@ -2,13 +2,15 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import { ArrowLeftRight, Check, ChevronLeft, ChevronRight, CreditCard, Landmark, Palette, PencilLine, Wallet, X } from 'lucide-react';
 import { useData } from '../app/providers';
 import { ProductCard, SideDrawer } from '../components/ui';
+import type { CloseDialog } from '../components/modal-dialog';
 import { InlineSelect } from '../components/inline-select';
+import { AmountInput } from '../components/amount-input';
 import { InstitutionSelect } from '../components/institution-select';
 import { productAppearanceProps } from '../components/product-appearance';
 import { formatMoney, productLabel } from '../domain/finance';
 import { isCommitmentDate } from '../domain/commitments';
 import { hasCardSchedule } from '../domain/card-schedule';
-import { accountKinds, cardBrands, cardPatterns, isCreditProduct, newProductDraft, parseProductAmount, productPalettes, saveManualProduct, setDraftInternational, type CreditDraft, type ProductDraft } from '../domain/products';
+import { accountKinds, availableCredit, cardBrands, cardPatterns, cardVisual, creditExcess, isCreditProduct, newProductDraft, parseProductAmount, productPalettes, saveManualProduct, setDraftInternational, type CreditDraft, type ProductDraft } from '../domain/products';
 import type { AccountKind, CardPattern, Currency, FinancialProduct, ProductAppearance, ProductType } from '../domain/models';
 
 const types = [
@@ -21,7 +23,7 @@ const monthlyDayOptions=[{value:'',label:'Sin configurar'},...Array.from({length
 export function AmountRow({label,value,onChange,currency,placeholder='0',optional=false}: {label:string;value:string;onChange:(value:string)=>void;currency:Currency;placeholder?:string;optional?:boolean}) {
   return <label className="product-editor-row amount-editor-row">
     <span>{label}{optional&&<small> (opcional)</small>}</span>
-    <span className="inline-amount"><input aria-label={label+' '+currency} type="text" inputMode={currency==='CLP'?'numeric':'decimal'} maxLength={24} value={value} onChange={e=>onChange(e.target.value)} placeholder={placeholder} required={!optional}/><small>{currency}</small></span>
+    <span className="inline-amount"><AmountInput aria-label={label+' '+currency} currency={currency} value={value} onValueChange={onChange} placeholder={placeholder} required={!optional}/><small>{currency}</small></span>
   </label>;
 }
 export function DateRow({label,value,onChange,required=false}: {label:string;value:string;onChange:(value:string)=>void;required?:boolean}) {
@@ -35,8 +37,9 @@ function safeMinor(value:string,currency:Currency) {
 }
 function CreditEditor({value,onChange}: {value:CreditDraft;onChange:(patch:Partial<CreditDraft>)=>void}) {
   const limit=safeMinor(value.limit,value.currency),used=safeMinor(value.used,value.currency);
-  const available=limit!==undefined&&used!==undefined?limit-used:undefined;
-  const exceeded=available!==undefined&&available<0;
+  const available=limit!==undefined&&used!==undefined?availableCredit(limit,used):undefined;
+  const excess=limit!==undefined&&used!==undefined?creditExcess({limitMinor:limit,usedMinor:used}):0;
+  const exceeded=excess>0;
   return <div className="credit-editor-block">
     <h4 className="credit-editor-heading">{value.currency==='CLP'?'Cupo nacional':value.currency==='USD'?'Cupo internacional':'Cupo '+value.currency}<span className="badge">{value.currency}</span></h4>
     <div className="product-editor-fields">
@@ -44,7 +47,7 @@ function CreditEditor({value,onChange}: {value:CreditDraft;onChange:(patch:Parti
       <AmountRow label="Cupo utilizado" currency={value.currency} value={value.used} onChange={used=>onChange({used})}/>
       <div className={'product-editor-row credit-available'+(exceeded?' is-over-limit':'')}><span>Disponible</span><strong>{available===undefined?'-':formatMoney({minor:available,currency:value.currency})}</strong></div>
     </div>
-    {exceeded&&<p className="credit-excess-notice">Cupo excedido en <strong>{formatMoney({minor:-available!,currency:value.currency})}</strong>. Puedes guardar este estado.</p>}
+    {exceeded&&<p className="credit-excess-notice">Cupo excedido en <strong>{formatMoney({minor:excess,currency:value.currency})}</strong>. Puedes guardar este estado.</p>}
   </div>;
 }
 function PatternCarousel({appearance,selected,onChange}: {appearance:ProductAppearance;selected?:CardPattern;onChange:(pattern:CardPattern)=>void}) {
@@ -114,6 +117,9 @@ function AppearanceEditor({appearance,onChange,preview}: {appearance?:ProductApp
   const active=appearance?.backgroundColor;
   const current=appearance??{backgroundColor:productPalettes[0].background,accentColor:productPalettes[0].accent,pattern:'rings' as CardPattern};
   const customize=(patch:Partial<ProductAppearance>)=>onChange({...current,...patch});
+  const visual=cardVisual(current);
+  const customText=appearance?.textColorMode==='custom';
+  const chooseText=(textColor:string)=>customize({textColorMode:'custom',textColor});
   return <EditorSection title="Personalizar diseño" action={active&&<button type="button" className="text-link" onClick={()=>onChange(undefined)}><X size={14}/> Restablecer</button>}>
     <section className="product-design-preview" aria-label="Vista previa del producto">{preview}</section>
     <div className="design-palettes" role="group" aria-label="Paletas de color">
@@ -124,6 +130,16 @@ function AppearanceEditor({appearance,onChange,preview}: {appearance?:ProductApp
       <div className="design-colors">
         <label><span>Fondo</span><input aria-label="Color de fondo" type="color" value={active} onChange={e=>customize({backgroundColor:e.target.value.toUpperCase()})}/></label>
         <label><span>Acento</span><input aria-label="Color de acento" type="color" value={appearance?.accentColor??'#FC7A26'} onChange={e=>customize({accentColor:e.target.value.toUpperCase()})}/></label>
+      </div>
+      <div className="design-text-color">
+        <span>Color del texto</span>
+        <div className="design-text-options" role="group" aria-label="Color del texto de la tarjeta">
+          <button type="button" aria-pressed={!customText} onClick={()=>customize({textColorMode:undefined,textColor:undefined})}>Automático</button>
+          <button type="button" aria-pressed={customText&&appearance?.textColor?.toUpperCase()==='#FFFFFF'} onClick={()=>chooseText('#FFFFFF')}><i className="text-swatch white"/> Blanco</button>
+          <button type="button" aria-pressed={customText&&appearance?.textColor?.toUpperCase()==='#000000'} onClick={()=>chooseText('#000000')}><i className="text-swatch black"/> Negro</button>
+          <label className="design-text-custom"><input aria-label="Color de texto personalizado" type="color" value={visual?.text??'#FFFFFF'} onChange={e=>chooseText(e.target.value.toUpperCase())}/><span>Personalizado</span></label>
+        </div>
+        {visual&&visual.surface.toUpperCase()!==visual.background.toUpperCase()&&<p className="form-help">El fondo se ajusta para mantener el contraste del texto seleccionado.</p>}
       </div>
     </>}
     <PatternCarousel appearance={current} selected={active?(appearance?.pattern??'rings'):undefined} onChange={pattern=>customize({pattern})}/>
@@ -148,17 +164,17 @@ export function AccountForm({ onClose, product, initialType='depositary' }: { on
     paymentDueDate:card&&isCommitmentDate(draft.paymentDueDate)?draft.paymentDueDate:undefined,
     creditBalances:credit?draft.credits.flatMap(b=>{
       const limit=safeMinor(b.limit,b.currency),used=safeMinor(b.used,b.currency);
-      return limit!==undefined&&used!==undefined?[{currency:b.currency,limitMinor:limit,usedMinor:used,availableMinor:limit-used}]:[];
+      return limit!==undefined&&used!==undefined?[{currency:b.currency,limitMinor:limit,usedMinor:used,availableMinor:availableCredit(limit,used)}]:[];
     }):[],source:'manual',active:true,appearance:draft.appearance,
   };
   const linked=depositAccounts.find(p=>p.id===draft.linkedDepositAccountId);
-  const submit=(e:FormEvent)=>{
+  const submit=async (e:FormEvent,close:CloseDialog)=>{
     e.preventDefault();
-    try{update(d=>saveManualProduct(d,draft,product?.id??crypto.randomUUID(),!!product));onClose();}
+    try{const id=product?.id??crypto.randomUUID(); const prepared=saveManualProduct(data,draft,id,!!product).products.find(p=>p.id===id)!; await update({kind:'save-product',product:prepared});close();}
     catch(err){setError(err instanceof Error?err.message:'No se pudo guardar el producto.');}
   };
   return <SideDrawer title={product?'Editar producto financiero':'Agregar producto financiero'} onClose={onClose}>
-    <form className="form-stack product-editor" onSubmit={submit}>
+    {close=><form className="form-stack product-editor" onSubmit={e=>submit(e,close)}>
       {!product?<div className="product-type-options" role="group" aria-label="Tipo de producto financiero">{types.map(({type,label,icon:Icon})=><button key={type} type="button" aria-pressed={draft.type===type} onClick={()=>changeType(type)}><Icon size={22}/><span>{label}</span>{draft.type===type&&<Check size={15} className="product-type-check"/>}</button>)}</div>:<span className="product-editor-type"><span className="badge">{productLabel[product.type]}</span>{cash&&<small>El efectivo es permanente; su saldo cambia mediante movimientos.</small>}</span>}
       <EditorSection title="Identificación">
         <div className="product-editor-fields account-identity-fields">
@@ -191,12 +207,12 @@ export function AccountForm({ onClose, product, initialType='depositary' }: { on
           <InlineSelect label="Día de pago" value={draft.paymentDay} options={monthlyDayOptions} onChange={paymentDay=>change({paymentDay,nextBillingDate:'',nextPaymentDueDate:''})}/>
         </div>
         {product&&!hasCardSchedule(product)&&(draft.billingDay||draft.paymentDay)&&<p className="form-help">Revisa los días sugeridos a partir de las fechas anteriores antes de guardarlos.</p>}
-        <p className="form-help">Minori calculará los ciclos cada mes. Si el día de pago es anterior al de facturación, el pago se proyectará para el mes siguiente. Registra y corrige los estados reales en Tarjetas.</p>
+        <p className="form-help">Minori calculará los ciclos cada mes. Si el día de pago es anterior al de facturación, el pago se proyectará para el mes siguiente. Registra y corrige los estados reales en Facturación de tarjetas.</p>
       </EditorSection>}
       <AppearanceEditor appearance={draft.appearance} onChange={appearance=>change({appearance})} preview={<ProductCard product={preview} association={linked?'Vinculada a '+(linked.alias??linked.name):undefined} preview/>}/>
       {error&&<p className="form-error" role="alert">{error}</p>}
       <p className="form-help">No ingreses números completos de tarjetas, CVV ni datos bancarios reales.</p>
-      <div className="drawer-actions"><button type="button" className="button secondary" onClick={onClose}>Cancelar</button><button className="button primary" type="submit">{product?'Guardar cambios':'Agregar producto'}</button></div>
-    </form>
+      <div className="drawer-actions"><button type="button" className="button secondary" onClick={()=>close()}>Cancelar</button><button className="button primary" type="submit">{product?'Guardar cambios':'Agregar producto'}</button></div>
+    </form>}
   </SideDrawer>;
 }

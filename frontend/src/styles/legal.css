@@ -118,7 +118,10 @@
 .legal-dialog[open] {
   display: flex;
   flex-direction: column;
+  animation: movement-dialog-in 220ms ease both;
 }
+.legal-dialog[open][data-closing=true] { animation: modal-exit 220ms ease both; }
+.legal-dialog[data-closing=true]::backdrop { animation: modal-shade-out 220ms ease both; }
 .legal-dialog::backdrop {
   background: #140b267d;
   backdrop-filter: blur(2px);

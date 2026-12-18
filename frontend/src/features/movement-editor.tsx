@@ -2,12 +2,14 @@ import { useId, useState, type FormEvent } from 'react';
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Check, RotateCcw, Search, Tag } from 'lucide-react';
 import { useData } from '../app/providers';
 import { CategoryPill, CenteredMovementDialog, ProductCarousel } from '../components/movement-ui';
+import { AmountInput } from '../components/amount-input';
+import type { CloseDialog } from '../components/modal-dialog';
 import { CategoryIcon } from '../components/category-icons';
 import { categoryChoiceGroups, isAssignableCategory } from '../domain/categories';
 import { isCommitmentDate } from '../domain/commitments';
 import { defaultMovementProduct, movementDestinations, movementKindLabel, movementSources, newMovementDraft, type MovementDraft, type MovementKind } from '../domain/movements';
 import type { Category, Transaction } from '../domain/models';
-import { applyTransactions } from '../data/repository';
+
 
 const normalized = (text:string)=>text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es-CL');
 
@@ -41,7 +43,8 @@ export function CategoryChooser({categories,usage,value,onChange}:{categories:Ca
 
 export function MovementForm({onClose,initialProductId}:{onClose:()=>void;initialProductId?:string}) {
   const {data,update,movementDraft,setMovementDraft}=useData();
-  const draft=movementDraft??newMovementDraft(data,initialProductId);
+  const [submittedDraft,setSubmittedDraft]=useState<MovementDraft|null>(null);
+  const draft=submittedDraft??movementDraft??newMovementDraft(data,initialProductId);
   const [categoryOpen,setCategoryOpen]=useState(false);
   const [expanded,setExpanded]=useState<'source'|'destination'|null>(null);
   const [error,setError]=useState('');
@@ -52,31 +55,32 @@ export function MovementForm({onClose,initialProductId}:{onClose:()=>void;initia
   const destinations=movementDestinations(data,sourceId);
   const destinationId=destinations.some(p=>p.id===draft.toId)?draft.toId:'';
   const kinds=[{value:'expense',icon:ArrowUpRight},{value:'income',icon:ArrowDownLeft},{value:'transfer',icon:ArrowLeftRight}] as const;
-  const autoCategory=data.categories.find(c=>c.id==='transfer-internal'&&c.parentId&&c.uses==='transfer')?.id;
+  const autoCategory=isAssignableCategory(data.categories,'transfer-internal','transfer')?'transfer-internal':'';
   const changeKind=(next:MovementKind)=>{
-    edit({kind:next,category:'',productId:defaultMovementProduct(data,next,sourceId),toId:''});setCategoryOpen(false);setExpanded(null);
+    if(next===kind)return;
+    edit({kind:next,category:next==='transfer'?autoCategory:'',productId:defaultMovementProduct(data,next,sourceId),toId:''});setCategoryOpen(false);setExpanded(null);
   };
   const clear=()=>{setMovementDraft(newMovementDraft(data,initialProductId));setError('');setCategoryOpen(false);setExpanded(null);};
-  const submit=(event:FormEvent)=>{
+  const submit=async (event:FormEvent,close:CloseDialog)=>{
     event.preventDefault();setError('');
     const amount=Number(draft.amount);
     if(!draft.amount.trim()||!Number.isSafeInteger(amount)||amount<=0||!draft.name.trim()||!isCommitmentDate(draft.date)||!sourceId) {setError('Completa el nombre, monto entero en CLP, fecha y producto.');return;}
     if(transfer&&!destinationId){setError('Selecciona una cuenta de destino diferente.');return;}
-    if(!transfer&&!isAssignableCategory(data.categories,draft.category||undefined,kind)){setError('Selecciona una subcategoría compatible.');return;}
-    const transaction:Transaction={id:crypto.randomUUID(),productId:sourceId,name:draft.name.trim(),description:draft.name.trim(),note:draft.note.trim()||undefined,amount:{minor:(kind==='income'?1:-1)*amount,currency:'CLP'},date:draft.date,kind,categoryId:transfer?autoCategory:draft.category||undefined,source:'manual'};
+    if(!isAssignableCategory(data.categories,draft.category||undefined,kind)){setError('Selecciona una subcategoría compatible.');return;}
+    const transaction:Transaction={id:crypto.randomUUID(),productId:sourceId,name:draft.name.trim(),description:draft.name.trim(),note:draft.note.trim()||undefined,amount:{minor:(kind==='income'?1:-1)*amount,currency:'CLP'},date:draft.date,kind,categoryId:draft.category||undefined,source:'manual'};
     const transactions=[transaction];
     if(transfer){const dest=data.products.find(p=>p.id===destinationId);const counterpartId=crypto.randomUUID();transaction.counterpartId=counterpartId;transaction.kind=dest?.type==='credit-card'||dest?.type==='credit-line'?'card-payment':'transfer';transactions.push({...transaction,id:counterpartId,productId:destinationId,amount:{minor:amount,currency:'CLP'},counterpartId:transaction.id});}
-    try{update(d=>applyTransactions(d,transactions));setMovementDraft(null);onClose();}catch(err){setError(err instanceof Error?err.message:'No pudimos registrar el movimiento.');}
+    try{await update({kind:'create-movement',transactions});setSubmittedDraft(draft);setMovementDraft(null);close();}catch(err){setError(err instanceof Error?err.message:'No pudimos registrar el movimiento.');}
   };
   return <CenteredMovementDialog onClose={onClose} wide={expanded!==null}>
-    <form className="movement-form" onSubmit={submit}>
+    {close=><form className="movement-form" onSubmit={e=>submit(e,close)}>
       <div className="movement-form-body">
         <div className="movement-kind-switch" role="group" aria-label="Tipo de movimiento">{kinds.map(({value,icon:Icon})=><button type="button" key={value} className={'kind-'+value} aria-pressed={kind===value} onClick={()=>changeKind(value)}><Icon size={17}/>{movementKindLabel[value]}</button>)}</div>
         <label className="movement-date-field"><span>Fecha</span><input aria-label="Fecha del movimiento" type="date" required value={draft.date} onChange={e=>edit({date:e.target.value})}/></label>
         <label className="movement-name-field"><span>Nombre del movimiento</span><input required maxLength={90} placeholder="Ej. Supermercado" value={draft.name} onChange={e=>edit({name:e.target.value})}/></label>
-        <label className={'movement-amount-field kind-'+kind}><span>Monto</span><span className="movement-amount-input"><span aria-hidden="true">{kind==='income'?'+$':kind==='expense'?'−$':'$'}</span><input aria-label="Monto en pesos chilenos" required inputMode="numeric" type="number" min="1" step="1" placeholder="0" value={draft.amount} onChange={e=>edit({amount:e.target.value})}/><small>CLP</small></span></label>
-        <div className="movement-category-field"><span className="movement-field-heading">Categoría</span><CategoryPill categories={data.categories} id={transfer?autoCategory:draft.category} onClick={transfer?undefined:()=>{setCategoryOpen(v=>!v);setExpanded(null)}} expanded={categoryOpen}/>
-          {categoryOpen&&!transfer&&<CategoryChooser categories={data.categories} usage={kind} value={draft.category} onChange={category=>{edit({category});setCategoryOpen(false);}}/>}
+      <label className={'movement-amount-field kind-'+kind}><span>Monto</span><span className="movement-amount-input"><span aria-hidden="true">{kind==='income'?'+$':kind==='expense'?'−$':'$'}</span><AmountInput aria-label="Monto en pesos chilenos" currency="CLP" required placeholder="0" value={draft.amount} onValueChange={amount=>edit({amount})}/><small>CLP</small></span></label>
+        <div className="movement-category-field"><span className="movement-field-heading">Categoría</span><CategoryPill categories={data.categories} id={draft.category} onClick={()=>{setCategoryOpen(v=>!v);setExpanded(null)}} expanded={categoryOpen}/>
+          {categoryOpen&&<CategoryChooser categories={data.categories} usage={kind} value={draft.category} onChange={category=>{edit({category});setCategoryOpen(false);}}/>}
         </div>
         <ProductCarousel products={sources} value={sourceId} defaultId={defaultMovementProduct(data,'expense')} label={transfer?'Cuenta de origen':'Cuenta o tarjeta'} expanded={expanded==='source'} onExpand={()=>{setExpanded(expanded==='source'?null:'source');setCategoryOpen(false)}} onChange={productId=>{edit({productId,toId:productId===destinationId?'':destinationId});setExpanded(null)}}/>
         {transfer&&<ProductCarousel products={destinations} value={destinationId} label="Cuenta de destino" expanded={expanded==='destination'} onExpand={()=>setExpanded(expanded==='destination'?null:'destination')} onChange={toId=>{edit({toId});setExpanded(null)}}/>}
@@ -84,6 +88,6 @@ export function MovementForm({onClose,initialProductId}:{onClose:()=>void;initia
         {error&&<p className="form-error" role="alert">{error}</p>}
       </div>
       <footer className="movement-form-footer"><button type="button" className="button secondary" onClick={clear}><RotateCcw size={17}/> Limpiar</button><button type="submit" className="button primary">Guardar movimiento</button></footer>
-    </form>
+    </form>}
   </CenteredMovementDialog>;
 }

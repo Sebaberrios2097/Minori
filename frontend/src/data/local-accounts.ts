@@ -1,5 +1,5 @@
 import type { UserProfile, Session } from '../domain/models';
-import { localRepository } from './repository.ts';
+import { initialFinancialData, localRepository } from './repository.ts';
 
 export const ACCOUNT_KEY = 'minori:local:accounts:v1';
 export const SESSION_KEY = 'minori:local:session:v1';
@@ -85,7 +85,7 @@ export async function registerLocal(input: Registration): Promise<UserProfile> {
     evidence: { adult: evidence(AGE_DECLARATION_VERSION), terms: evidence(DRAFT_VERSION), privacy: evidence(DRAFT_VERSION), testOnly: evidence('1') },
     analytics: { active: false, version: '1', recordedAt: null },
   };
-  localRepository.reset(id);
+  localRepository.save(id, initialFinancialData(id));
   try { writeAccounts([...existing, account]); } catch (error) { localRepository.remove(id); throw error; }
   return profile(account);
 }

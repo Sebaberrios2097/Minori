@@ -1,0 +1,13 @@
+.git
+.agents
+.codex
+.aws
+**/node_modules
+**/dist
+**/bin
+**/obj
+**/.vs
+**/.env
+**/.env.*
+**/*.user
+**/*.log

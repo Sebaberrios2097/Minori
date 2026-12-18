@@ -70,6 +70,15 @@
 /* Category identities and comparison bars */
 .category-icon{display:inline-flex;align-items:center;justify-content:center;flex:none;border-radius:50%;vertical-align:middle;line-height:1}
 .category-management-name{display:flex;align-items:center;gap:9px;min-width:0;overflow-wrap:anywhere}
+.category-management-actions{display:flex;align-items:center;gap:4px;flex:none;justify-self:end}
+.nav-item>svg{flex:none}
+.nav-item>span{min-width:0;overflow-wrap:anywhere;line-height:1.25}
+.category-management-actions .category-delete-button{color:var(--expense-text)}
+.category-management-actions .category-delete-button:hover{background:var(--expense-tint);color:var(--expense-text)}
+.category-delete-name{display:flex;align-items:center;gap:10px;overflow-wrap:anywhere}
+.category-delete-warning{padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--surface-subtle);display:grid;gap:7px}
+.category-delete-warning ul{margin:0;padding-left:20px;color:var(--text)}
+@media(max-width:700px){.category-management-row .category-management-actions{grid-column:2;grid-row:1 / 3}.category-management-actions .icon-button{width:44px;height:44px}.category-management-child{gap:4px}}
 .category-management-child{padding-block:7px}
 .category-meter-group{padding:6px 0}
 .category-meter{display:grid;grid-template-columns:minmax(0,1fr) minmax(88px,auto);align-items:center;gap:14px;width:100%;text-align:left;background:none;border:0;padding:0;color:var(--text);font:inherit}
@@ -88,6 +97,17 @@ button.category-meter:hover .category-meter-track{border-color:var(--brand-text)
 .category-meter-child .category-meter-label{font-size:12px;font-weight:550;padding:5px 8px}
 .category-color-picker,.category-icon-picker{border:1px solid var(--border);border-radius:13px;padding:12px;display:grid;gap:10px;min-width:0;margin:0}
 .category-color-picker legend,.category-icon-picker legend{font-size:13px;font-weight:650;color:var(--text);padding:0 4px}
+.category-usage-picker{border:0;padding:0;margin:0;min-width:0;display:grid;gap:6px}
+.category-usage-picker legend{font-size:12.5px;font-weight:650;padding:0;margin-bottom:6px}
+.category-usage-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.category-usage-options button{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px;min-height:44px;padding:8px 4px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--muted);font-size:12px;font-weight:650}
+.category-usage-options button:hover{border-color:var(--brand-text)}
+.category-usage-options button[aria-pressed=true]{background:var(--brand-tint);border-color:var(--brand-text);color:var(--brand-text)}
+.category-usage-options button svg{flex:none;visibility:hidden}
+.category-usage-options button[aria-pressed=true] svg{visibility:visible}
+.category-management>.section-title{flex-wrap:wrap}
+.category-base-action{white-space:normal}
+@media(max-width:400px){.category-usage-options button{flex-direction:column;flex-wrap:nowrap}}
 .category-swatches{display:flex;flex-wrap:wrap;gap:10px;padding:3px}
 .category-custom-color{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end}
 .category-custom-color input[type=color]{padding:4px;height:43px;width:100%;cursor:pointer;border-radius:9px}

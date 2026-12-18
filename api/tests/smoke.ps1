@@ -1,0 +1,71 @@
+# Requires the Development API and a disposable PostgreSQL database with migrations.
+param([string]$Base = 'http://127.0.0.1:5090/api/v1')
+$ErrorActionPreference = 'Stop'
+$a = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+$b = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+$anonymous = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+function Call($method, $path, $session, $status, $body = $null, $owner = '', $csrf = $true) {
+    $headers = @{}
+    if ($csrf) { $headers['X-Minori-Request'] = '1' }
+    if ($owner) { $headers['X-Minori-Owner'] = $owner }
+    $args = @{ Method = $method; Uri = "$Base$path"; WebSession = $session; Headers = $headers; SkipHttpErrorCheck = $true }
+    if ($null -ne $body) { $args.Body = ($body | ConvertTo-Json -Depth 20 -Compress); $args.ContentType = 'application/json' }
+    $response = Invoke-WebRequest @args
+    if ($response.StatusCode -ne $status) { throw "$method $path : expected $status, got $($response.StatusCode)" }
+    if ($response.Content) { return ($response.Content | ConvertFrom-Json) }
+}
+$id = [guid]::NewGuid().ToString('N')
+$password = 'Test-only-' + $id
+$registration = @{email="test-a-$id@example.invalid"; alias="Cuenta A"; password=$password; confirmation=$password; adult=$true; terms=$true; privacy=$true; testOnly=$true}
+$other = $registration.Clone(); $other.email = "test-b-$id@example.invalid"; $other.alias = 'Cuenta B'
+$ownerA = ''; $ownerB = ''
+try {
+    $null = Call GET /health $anonymous 200
+    $null = Call GET /auth/session $anonymous 401
+    $null = Call POST /auth/register $anonymous 403 $registration '' $false
+    $invalid = $registration.Clone(); $invalid.adult = $false
+    $null = Call POST /auth/register $anonymous 400 $invalid
+    $ownerA = (Call POST /auth/register $a 200 $registration).user.id
+    $ownerB = (Call POST /auth/register $b 200 $other).user.id
+    if (!$ownerA -or !$ownerB -or $ownerA -eq $ownerB) { throw 'Invalid account IDs' }
+    $null = Call GET /account $a 401 $null $ownerB
+    $null = Call PATCH /account/alias $a 401 @{alias='No permitido'} $ownerB
+    $null = Call DELETE /account $a 401 $null $ownerB
+    $null = Call PATCH /account/alias $a 200 @{alias='Alias A actualizado'} $ownerA
+    $info = Call GET /account $a 200 $null $ownerA
+    if ($info.profile.name -ne 'Alias A actualizado' -or $info.PSObject.Properties.Name -contains 'passwordHash') { throw 'Unexpected profile' }
+    $infoB = Call GET /account $b 200 $null $ownerB
+    if ($infoB.profile.name -ne 'Cuenta B') { throw 'Owner isolation failed' }
+    $null = Call PATCH /account/analytics $a 200 @{active=$true} $ownerA
+    $initial = Call GET /finance $a 200 $null $ownerA
+    if ($initial.data.products.Count -ne 1 -or $initial.data.categories.Count -ne 56) { throw 'Initial portfolio incorrect.' }
+    $cash = $initial.data.products[0].id
+    $null = Call GET /finance $a 401 $null $ownerB
+    $movement = @{id="income-$id"; productId=$cash; name='Ingreso ficticio'; description='Ingreso ficticio'; amount=@{currency='CLP';minor=125000}; date='2026-12-18'; kind='income';source='manual'}
+    $cmd = @{revision=$initial.revision;kind='create-movement';transactions=@($movement)}
+    $null = Call POST /finance/commands $a 401 $cmd $ownerB
+    $saved = Call POST /finance/commands $a 200 $cmd $ownerA
+    if ($saved.data.products[0].availableBalance.minor -ne 125000) { throw 'Server balance incorrect.' }
+    $null = Call POST /finance/commands $a 409 $cmd $ownerA
+    $otherState = Call GET /finance $b 200 $null $ownerB
+    if ($otherState.data.transactions.Count -ne 0 -or $otherState.data.products[0].availableBalance.minor -ne 0) { throw 'Financial owner isolation failed.' }
+    $null = Call POST /finance/commands $b 400 @{revision=$otherState.revision;kind='default-product';productId=$cash} $ownerB
+    $null = Call POST /auth/logout $a 204 $null $ownerA
+    $null = Call GET /auth/session $a 401
+    $null = Call POST /auth/login $a 401 @{email=$registration.email; password='Invalid-Password-123'}
+    $result = Call POST /auth/login $a 200 @{email=$registration.email; password=$password}
+    if ($result.user.id -ne $ownerA) { throw 'Login returned unexpected user' }
+    $reloaded = Call GET /finance $a 200 $null $ownerA
+    if ($reloaded.data.transactions.Count -ne 1 -or $reloaded.data.products[0].availableBalance.minor -ne 125000) { throw 'Persistence after login failed.' }
+    $reset = Call POST /finance/commands $a 200 @{revision=$reloaded.revision;kind='reset'} $ownerA
+    if ($reset.data.transactions.Count -ne 0 -or $reset.data.products[0].availableBalance.minor -ne 0) { throw 'Reset failed.' }
+    $null = Call DELETE /account $a 204 $null $ownerA
+    $ownerA = ''
+    $null = Call GET /auth/session $a 401
+    $null = Call DELETE /account $b 204 $null $ownerB
+    $ownerB = ''
+    Write-Host 'OK: health, CSRF, registration, session, owner isolation, preferences, logout, login and deletion.'
+} finally {
+    if ($ownerA) { try { $null = Call DELETE /account $a 204 $null $ownerA } catch { Write-Warning 'Test account A could not be cleaned up.' } }
+    if ($ownerB) { try { $null = Call DELETE /account $b 204 $null $ownerB } catch { Write-Warning 'Test account B could not be cleaned up.' } }
+}

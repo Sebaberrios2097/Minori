@@ -4,8 +4,11 @@ import { isCommitmentDate } from './commitments.ts';
 import { institutionByCode } from './institutions.ts';
 import { validateStatementHistory } from './card-statements.ts';
 import { isMonthlyDay, suggestedCardDays } from './card-schedule.ts';
+import { clpInputDigits } from './money-input.ts';
 
 export const isCreditProduct = (product: Pick<FinancialProduct,'type'>) => product.type === 'credit-card' || product.type === 'credit-line';
+export const availableCredit = (limitMinor:number, usedMinor:number) => Math.max(0, limitMinor-usedMinor);
+export const creditExcess = ({limitMinor,usedMinor}:Pick<CreditBalance,'limitMinor'|'usedMinor'>) => Math.max(0, usedMinor-limitMinor);
 export const accountKinds: Record<AccountKind,string> = { checking:'Corriente', sight:'Vista', savings:'Ahorro', wallet:'Billetera digital', other:'Otra' };
 export const cardBrands = ['VISA','MASTERCARD','AMEX','UNKNOWN'] as const;
 export const cardPatterns: { key: CardPattern; label: string }[] = [
@@ -24,26 +27,45 @@ export const productPalettes = [
 const validColor = (value: unknown): value is string => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
 const rgb = (color:string) => [1,3,5].map(i=>parseInt(color.slice(i,i+2),16)/255);
 const luminanceOf = (channels:number[]) => channels.map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4).reduce((sum,c,i)=>sum+c*[.2126,.7152,.0722][i],0);
+const contrastRatio=(a:number,b:number)=>(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+const asHex=(channels:number[])=>'#'+channels.map(c=>Math.round(c*255).toString(16).padStart(2,'0')).join('').toUpperCase();
 export function cardTextColor(background: string) {
   if (!validColor(background)) return '#FFFFFF';
-  const luminance = luminanceOf(rgb(background));
+  const channels=rgb(background),luminance=luminanceOf(channels);
+  // Vivid mid-tone card colors (such as green) are usually more legible and
+  // visually consistent with white lettering plus a small contrast adjustment.
+  const high=Math.max(...channels),low=Math.min(...channels);
+  if(high-low>=.35&&luminance<=.38)return '#FFFFFF';
   return (luminance+.05)/.05 >= 1.05/(luminance+.05) ? '#000000' : '#FFFFFF';
 }
 export function cardVisual(appearance?: ProductAppearance) {
   if (!validColor(appearance?.backgroundColor)) return undefined;
   const background=appearance.backgroundColor;
-  const accent=validColor(appearance.accentColor)?appearance.accentColor:cardTextColor(background);
-  const text=cardTextColor(background);
-  const base=rgb(background), decorative=rgb(accent);
+  const text=appearance.textColorMode==='custom'&&validColor(appearance.textColor)?appearance.textColor:cardTextColor(background);
+  const accent=validColor(appearance.accentColor)?appearance.accentColor:text;
+  const textLuminance=luminanceOf(rgb(text));
+  const original=rgb(background);
+  // Preserve the chosen text color. If the surface lacks contrast, gently tint
+  // the rendered background toward black or white; the saved palette is unchanged.
+  let surface=background;
+  if(contrastRatio(luminanceOf(original),textLuminance)<4.5){
+    const target=contrastRatio(0,textLuminance)>=contrastRatio(1,textLuminance)?0:1;
+    const desired=Math.min(5.2,contrastRatio(target,textLuminance));
+    for(let step=1;step<=100;step++){
+      surface=asHex(original.map(c=>c*(1-step/100)+target*step/100));
+      if(contrastRatio(luminanceOf(rgb(surface)),textLuminance)>=desired-1e-9)break;
+    }
+  }
+  const base=rgb(surface), decorative=rgb(accent);
   // Bound decorative opacity so even text drawn over a pattern stays readable.
   const pattern=cardPatterns.find(p=>p.key===appearance.pattern)?.key??'rings';
   let opacity=(pattern==='dragon'||pattern==='japan') ? .48 : .28;
   const contrast=(alpha:number)=>{
     const l=luminanceOf(base.map((c,i)=>c*(1-alpha)+decorative[i]*alpha));
-    return text==='#FFFFFF'?1.05/(l+.05):(l+.05)/.05;
+    return contrastRatio(l,textLuminance);
   };
   while(opacity>0&&[.25,.5,.75,1].some(step=>contrast(opacity*step)<4.5))opacity=Math.max(0,opacity-.02);
-  return {background,accent,text,opacity,pattern};
+  return {background,surface,accent,text,opacity,pattern};
 }
 
 export interface CreditDraft {
@@ -66,9 +88,10 @@ export function minorAsInput(value:number|undefined,currency:Currency):string {
   const whole=amount/units, remainder=amount%units;
   return (value<0&&whole===0n?'-':'')+whole+'.'+(remainder<0n?-remainder:remainder).toString().padStart(digits,'0');
 }
-/** Parse monetary input exactly, never round or accept exponent/group separators. */
+/** Parse monetary input exactly; only CLP accepts correctly grouped thousands. */
 export function parseProductAmount(raw:string,currency:Currency,field:string):number {
-  const text=raw.trim().replace(',','.');
+  const text=currency==='CLP'?clpInputDigits(raw):raw.trim().replace(',','.');
+  if(text===null)throw new Error(field+': ingresa un monto válido en '+currency+'.');
   const digits=String(currencyFactors[currency]).length-1;
   const pattern=digits===0?/^\d+$/:new RegExp('^\\d+(?:\\.\\d{1,'+digits+'})?$');
   if(text.length>30||!pattern.test(text))throw new Error(field+': ingresa un monto válido en '+currency+'.');
@@ -93,6 +116,22 @@ export function setDraftInternational(draft:ProductDraft,enabled:boolean):Produc
   return {...draft,credits:enabled?(draft.credits.some(b=>b.currency==='USD')?draft.credits:[...draft.credits,blankCredit('USD')]):draft.credits.filter(b=>b.currency!=='USD')};
 }
 const safeNonnegative=(value:number)=>Number.isSafeInteger(value)&&value>=0;
+/** Legacy snapshots stored the signed difference. Only normalize that known representation. */
+export function migrateCreditAvailability(data:DemoData):DemoData {
+  let changed=false;
+  const products=data.products.map(p=>{
+    if(!isCreditProduct(p))return p;
+    let productChanged=false;
+    const balances=p.creditBalances.map(b=>{
+      if(safeNonnegative(b.limitMinor)&&safeNonnegative(b.usedMinor)&&b.usedMinor>b.limitMinor&&b.availableMinor===b.limitMinor-b.usedMinor){
+        changed=productChanged=true;return {...b,availableMinor:0};
+      }
+      return b;
+    });
+    return productChanged?{...p,creditBalances:balances}:p;
+  });
+  return changed?{...data,products}:data;
+}
 function validDate(value:string|undefined,field:string) {
   if(value!==undefined&&!isCommitmentDate(value))throw new Error(field+': ingresa una fecha válida.');
 }
@@ -100,7 +139,7 @@ function validateCredit(product:FinancialProduct) {
   if(!product.creditBalances.length||new Set(product.creditBalances.map(b=>b.currency)).size!==product.creditBalances.length)throw new Error('Define un cupo único por moneda.');
   if(product.availableBalance)throw new Error('El cupo de crédito no es saldo disponible de una cuenta.');
   for(const b of product.creditBalances){
-    if(!Object.hasOwn(currencyFactors,b.currency)||!safeNonnegative(b.limitMinor)||!safeNonnegative(b.usedMinor)||b.availableMinor!==b.limitMinor-b.usedMinor)throw new Error('El cupo total y el utilizado deben ser montos no negativos válidos; el disponible corresponde a su diferencia por moneda.');
+    if(!Object.hasOwn(currencyFactors,b.currency)||!safeNonnegative(b.limitMinor)||!safeNonnegative(b.usedMinor)||b.availableMinor!==availableCredit(b.limitMinor,b.usedMinor))throw new Error('El cupo total y el utilizado deben ser montos no negativos válidos; el disponible es la diferencia por moneda, con mínimo cero.');
   }
   if(product.type!=='credit-card'&&(product.lastBillingDate||product.nextBillingDate||product.paymentDueDate||product.nextPaymentDueDate||product.billingDay!==undefined||product.paymentDay!==undefined||product.statementAmounts?.length||product.statementHistory?.length))throw new Error('La facturación solo corresponde a tarjetas de crédito.');
   if(product.type==='credit-card'){
@@ -135,6 +174,7 @@ export function validateProductChanges(data:DemoData,previous:DemoData) {
     if(old&&old.creditBalances.some(b=>!p.creditBalances.some(n=>n.currency===b.currency)&&(b.usedMinor>0||old.statementAmounts?.some(a=>a.currency===b.currency&&a.billedMinor>0)||data.transactions.some(t=>t.productId===p.id&&t.amount.currency===b.currency)||previous.transactions.some(t=>t.productId===p.id&&t.amount.currency===b.currency))))throw new Error('No se puede quitar una moneda con cupo utilizado, monto facturado o movimientos registrados.');
     if(p.appearance?.backgroundColor!==undefined&&!validColor(p.appearance.backgroundColor))throw new Error('Elige un color de fondo HEX válido.');
     if(p.appearance?.accentColor!==undefined&&!validColor(p.appearance.accentColor))throw new Error('Elige un color de acento HEX válido.');
+    if(p.appearance?.textColorMode!==undefined&&(p.appearance.textColorMode!=='custom'||!validColor(p.appearance.textColor)))throw new Error('Elige un color de texto HEX válido.');
     if(p.appearance?.pattern!==undefined&&!cardPatterns.some(x=>x.key===p.appearance!.pattern))throw new Error('Elige un diseño válido.');
     if(p.source==='manual'){
       if(!p.name.trim()||p.name.length>70||(p.alias?.length??0)>40||(p.institutionName?.length??0)>60||(p.last4!==undefined&&!/^\d{4}$/.test(p.last4)))throw new Error('Revisa nombre, alias, institución y últimos cuatro dígitos.');
@@ -165,13 +205,13 @@ export function saveManualProduct(data:DemoData,draft:ProductDraft,id:string,edi
   const balances:CreditBalance[]=credit?draft.credits.map(b=>{
     const limitMinor=parseProductAmount(b.limit,b.currency,'Cupo total');
     const usedMinor=parseProductAmount(b.used,b.currency,'Cupo utilizado');
-    return {currency:b.currency,limitMinor,usedMinor,availableMinor:limitMinor-usedMinor};
+    return {currency:b.currency,limitMinor,usedMinor,availableMinor:availableCredit(limitMinor,usedMinor)};
   }):[];
   const amounts:CreditStatementAmount[]=draft.type==='credit-card'?draft.credits.filter(b=>b.billed.trim()||b.minimum.trim()).map(b=>{
     if(!b.billed.trim())throw new Error('Indica el monto facturado antes de registrar un pago mínimo.');
     return {currency:b.currency,billedMinor:parseProductAmount(b.billed,b.currency,'Monto facturado'),minimumPaymentMinor:b.minimum.trim()?parseProductAmount(b.minimum,b.currency,'Pago mínimo'):undefined};
   }):[];
-  const appearance=draft.appearance?{...draft.appearance,textColor:draft.appearance.backgroundColor?cardTextColor(draft.appearance.backgroundColor):undefined}:undefined;
+  const appearance=draft.appearance?{...draft.appearance,textColor:draft.appearance.textColorMode==='custom'?draft.appearance.textColor:draft.appearance.backgroundColor?cardTextColor(draft.appearance.backgroundColor):undefined}:undefined;
   const product:FinancialProduct={
     ...existing,id,name:existing?.systemManaged?existing.name:draft.name.trim(),alias:draft.alias.trim()||undefined,institutionName:existing?.systemManaged?undefined:draft.institutionName.trim()||undefined,
     institutionCode:existing?.systemManaged?undefined:draft.institutionCode,

@@ -13,5 +13,6 @@ import './styles/legal.css';
 import './styles/products.css';
 import './styles/card-statements.css';
 import './styles/projections.css';
+import './styles/calendar.css';
 
 createRoot(document.getElementById('root')!).render(<StrictMode><App/></StrictMode>);

@@ -32,6 +32,7 @@ test('el catálogo de cuentas conserva los cuatro grupos aunque falten tarjetas 
   assert.equal(sections[0].products.length, 0);
   assert.equal(sections[2].products.length, 0);
   assert.equal(sections[3].products.length, 1);
+  assert.deepEqual(sections.map(s => s.addLabel), ['Agregar tarjeta de crédito', 'Agregar cuenta de depósito', 'Agregar línea de crédito', undefined]);
   assert.deepEqual(sections.filter(s => s.products.length), financialProductSections(data.products));
 });
 

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ACCOUNT_KEY, SESSION_KEY, DRAFT_VERSION, registerLocal, authenticateLocal, startLocalSession, readLocalSession, clearLocalSession, localAccountInfo, changeLocalAlias, setLocalAnalytics, deleteLocalAccount } from '../src/data/local-accounts.ts';
-import { localRepository, createFinancialRepository, applyTransactions } from '../src/data/repository.ts';
+import { localRepository, apiLocalRepository, createFinancialRepository, applyTransactions, initialFinancialData } from '../src/data/repository.ts';
 import { currentAvailable, moneyDate, currentMonth } from '../src/domain/finance.ts';
 import { saveCategory } from '../src/domain/categories.ts';
 import { benefitsRepository } from '../src/data/benefits-repository.ts';
@@ -50,7 +50,9 @@ test('cuentas vacÃ­as independientes: almacenamiento, cierre, reapertura, ediciÃ
   const empty = localRepository.load(a.id);
   assert.equal(empty.products.length, 1);
   assert.equal(currentAvailable(empty), 0);
-  for (const key of ['transactions', 'instruments', 'categories', 'commitments']) assert.deepEqual(empty[key], []);
+  for (const key of ['transactions', 'instruments', 'commitments']) assert.deepEqual(empty[key], []);
+  assert.deepEqual(empty.categories,initialFinancialData(a.id).categories);
+  assert.ok(empty.categories.length>0);
   assert.deepEqual(benefitsRepository.list(), []);
   assert.notEqual(empty.products[0].id, localRepository.load(b.id).products[0].id);
   startLocalSession(a);
@@ -69,7 +71,8 @@ test('cuentas vacÃ­as independientes: almacenamiento, cierre, reapertura, ediciÃ
   startLocalSession(reopened);
   assert.deepEqual(localRepository.load(a.id), saved);
   assert.equal(currentAvailable(localRepository.load(b.id)), 0);
-  assert.equal(localRepository.load(b.id).categories.length, 0);
+  assert.deepEqual(localRepository.load(b.id).categories,initialFinancialData(b.id).categories);
+  assert.ok(!localRepository.load(b.id).categories.some(c=>empty.categories.some(x=>x.id===c.id)));
   assert.equal(localRepository.load(b.id).commitments.length, 0);
   assert.equal(changeLocalAlias(a.id, 'Nuevo alias').name, 'Nuevo alias');
   assert.equal(readLocalSession().user.name, 'Nuevo alias');
@@ -107,4 +110,18 @@ test('el repositorio no importa el demo y los fallos de escritura no borran el Ã
   assert.throws(() => deniedRepo.save('demo-alex', next, initial), /Quota exceeded/);
   assert.deepEqual(repo.load('demo-alex'), initial);
   assert.ok(storage.getItem('minori:demo:data:v1:demo-alex'));
+});
+
+test('el modo de cuentas API no reutiliza ni sube los registros del modo local', () => {
+  const owner = 'synthetic-shared-id';
+  const local = localRepository.load(owner);
+  localRepository.save(owner, { ...local, products: local.products.map(p => ({ ...p, availableBalance: { currency: 'CLP', minor: 100 } })) }, local);
+  assert.equal(currentAvailable(localRepository.load(owner)), 100);
+  assert.equal(currentAvailable(apiLocalRepository.load(owner)), 0);
+  const remoteLocal = apiLocalRepository.load(owner);
+  apiLocalRepository.save(owner, { ...remoteLocal, products: remoteLocal.products.map(p => ({ ...p, availableBalance: { currency: 'CLP', minor: 200 } })) }, remoteLocal);
+  assert.equal(currentAvailable(apiLocalRepository.load(owner)), 200);
+  assert.equal(currentAvailable(apiLocalRepository.load('other-api-owner')), 0);
+  apiLocalRepository.remove(owner);
+  assert.equal(currentAvailable(localRepository.load(owner)), 100);
 });

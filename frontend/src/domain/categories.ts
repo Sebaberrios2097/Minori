@@ -1,6 +1,36 @@
-import type { Category, DemoData } from './models';
+import type { Category, CategoryUsage, CategoryUsageKind, DemoData } from './models';
 
-export const categoryUsageLabel: Record<Category['uses'], string> = { expense: 'Gastos', income: 'Ingresos', both: 'Ingresos y gastos', transfer: 'Transferencias' };
+export const categoryUsageOptions = [
+  { kind: 'expense', label: 'Gastos' },
+  { kind: 'income', label: 'Ingresos' },
+  { kind: 'transfer', label: 'Transferencias' },
+] as const satisfies readonly { kind: CategoryUsageKind; label: string }[];
+const categoryUsageKinds: Record<CategoryUsage, readonly CategoryUsageKind[]> = {
+  expense: ['expense'], income: ['income'], transfer: ['transfer'],
+  both: ['expense', 'income'], 'expense-transfer': ['expense', 'transfer'],
+  'income-transfer': ['income', 'transfer'], all: ['expense', 'income', 'transfer'],
+};
+export const categoryUsageLabel: Record<CategoryUsage, string> = {
+  expense: 'Gastos', income: 'Ingresos', both: 'Ingresos y gastos', transfer: 'Transferencias',
+  'expense-transfer': 'Gastos y transferencias', 'income-transfer': 'Ingresos y transferencias',
+  all: 'Gastos, ingresos y transferencias',
+};
+export type CategoryDraft = Omit<Category, 'uses'> & { uses: CategoryUsage | null };
+export function isCategoryUsage(value: unknown): value is CategoryUsage {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(categoryUsageKinds, value);
+}
+export function allowsCategoryUsage(uses: CategoryUsage | null, kind: CategoryUsageKind): boolean {
+  return isCategoryUsage(uses) && categoryUsageKinds[uses].includes(kind);
+}
+/** Null is a temporary, unsavable draft state when all three buttons are deselected. */
+export function toggleCategoryUsage(uses: CategoryUsage | null, kind: CategoryUsageKind): CategoryUsage | null {
+  const selected = new Set<CategoryUsageKind>(isCategoryUsage(uses) ? categoryUsageKinds[uses] : []);
+  if (selected.has(kind)) selected.delete(kind); else selected.add(kind);
+  return (Object.keys(categoryUsageKinds) as CategoryUsage[]).find(value => {
+    const kinds = categoryUsageKinds[value];
+    return kinds.length === selected.size && kinds.every(k => selected.has(k));
+  }) ?? null;
+}
 export function categoryPathName(categories: Category[], id?: string) {
   const c = categories.find(c => c.id === id);
   const parent = categories.find(p => p.id === c?.parentId);
@@ -8,22 +38,30 @@ export function categoryPathName(categories: Category[], id?: string) {
 }
 
 /** The group identifies the parent; child option labels are only their own names. */
-export function categoryChoiceGroups(categories: Category[], usage: 'expense' | 'income' | 'transfer') {
-  return categories.filter(c => !c.parentId && (c.uses === usage || (c.uses === 'both' && usage !== 'transfer'))).map(root => ({
+export function categoryChoiceGroups(categories: Category[], usage: CategoryUsageKind) {
+  return categories.filter(c => !c.parentId && allowsCategoryUsage(c.uses, usage)).map(root => ({
     id: root.id, name: root.name, grouped: true,
-    options: categories.filter(c => c.parentId === root.id).map(child => ({ id: child.id, label: child.name })),
+    options: categories.filter(c => c.parentId === root.id && c.uses === root.uses).map(child => ({ id: child.id, label: child.name })),
   })).filter(group => group.options.length > 0);
 }
 
 export const isCategoryColor = (color: string) => /^#[0-9a-f]{6}$/i.test(color);
-export function isAssignableCategory(categories: Category[], id: string | undefined, usage: 'income' | 'expense' | 'transfer'): boolean {
+export function isAssignableCategory(categories: Category[], id: string | undefined, usage: CategoryUsageKind): boolean {
   if (!id) return true;
   const child = categories.find(c => c.id === id && c.parentId);
   const parent = categories.find(c => c.id === child?.parentId && !c.parentId);
-  return !!(child && parent && child.uses === parent.uses && (parent.uses === usage || (parent.uses === 'both' && usage !== 'transfer')));
+  return !!(child && parent && child.uses === parent.uses && allowsCategoryUsage(parent.uses, usage));
 }
 
 export function validateCategoryAssignments(data: DemoData) {
+  if (data.categories.some(c => !isCategoryUsage(c.uses))) throw new Error('Selecciona al menos un uso válido para cada categoría.');
+  const categoriesById = new Map(data.categories.map(c => [c.id, c]));
+  if (categoriesById.size !== data.categories.length) throw new Error('No puede haber categorías con identificadores duplicados.');
+  for (const c of data.categories) {
+    if (!c.parentId) continue;
+    const parent = categoriesById.get(c.parentId);
+    if (!parent || parent.parentId || parent.uses !== c.uses) throw new Error('Cada subcategoría debe pertenecer a una categoría principal válida y heredar sus usos.');
+  }
   for (const t of data.transactions) {
     if (!isAssignableCategory(data.categories, t.categoryId, t.kind === 'card-payment' ? 'transfer' : t.kind)) throw new Error('Selecciona una subcategoría compatible con el tipo de movimiento.');
   }
@@ -61,7 +99,7 @@ export function createCategoryDraft(id: string, parent?: Category): Category {
 }
 
 /** Two levels, leaf uses inherited; preserve assignments on name or color changes. */
-export function saveCategory(data: DemoData, draft: Category): DemoData {
+export function saveCategory(data: DemoData, draft: CategoryDraft): DemoData {
   const old = data.categories.find(c => c.id === draft.id);
   const name = draft.name.trim();
   if (!name || name.length > 60) throw new Error('Escribe un nombre de hasta 60 caracteres.');
@@ -70,11 +108,44 @@ export function saveCategory(data: DemoData, draft: Category): DemoData {
   if (draft.parentId && !parent) throw new Error('Selecciona una categoría principal válida.');
   if (data.categories.some(c => c.id !== draft.id && (c.parentId ?? '') === (draft.parentId ?? '') && c.name.trim().toLocaleLowerCase('es-CL') === name.toLocaleLowerCase('es-CL'))) throw new Error('Ya existe una categoría con ese nombre en este nivel.');
   if (!isCategoryColor(draft.color)) throw new Error('Escribe un color hexadecimal válido (por ejemplo, #5720B3).');
-  const next = { ...draft, name, uses: parent?.uses ?? draft.uses, color: draft.color.toUpperCase() };
+  const uses = parent?.uses ?? draft.uses;
+  if (!isCategoryUsage(uses)) throw new Error('Selecciona al menos un uso válido para la categoría.');
+  const next: Category = { ...draft, name, uses, color: draft.color.toUpperCase() };
   const ids = new Set([next.id, ...data.categories.filter(c => c.parentId === next.id).map(c => c.id)]);
-  const matches = (kind: string) => next.uses === kind || (next.uses === 'both' && ['income','expense'].includes(kind));
+  const matches = (kind: CategoryUsageKind) => allowsCategoryUsage(next.uses, kind);
   if (data.transactions.some(t => t.categoryId && ids.has(t.categoryId) && !matches(t.kind === 'card-payment' ? 'transfer' : t.kind)) || data.commitments.some(c => c.categoryId && ids.has(c.categoryId) && !matches(c.direction === 'payable' ? 'expense' : 'income'))) throw new Error('El nuevo uso no es compatible con los movimientos o compromisos ya asignados.');
   const categories = data.categories.map(c => c.id === next.id ? next : c.parentId === next.id ? { ...c, uses: next.uses } : c);
   if (!old) categories.push(next);
   return { ...data, categories };
+}
+
+/** Compute the effect of deleting a category within the owner's financial aggregate. */
+export function categoryDeletionImpact(data: DemoData, id: string) {
+  const category = data.categories.find(c => c.id === id);
+  if (!category) throw new Error('La categoría ya no está disponible.');
+  const children = category.parentId ? [] : data.categories.filter(c => c.parentId === id);
+  const ids = new Set([id, ...children.map(c => c.id)]);
+  const assigned = (record: {categoryId?: string}) => !!record.categoryId && ids.has(record.categoryId);
+  return {
+    category, ids, childCount: children.length,
+    movementCount: data.transactions.filter(assigned).length,
+    commitmentCount: data.commitments.filter(assigned).length,
+  };
+}
+
+/** Remove only the classification; never delete or rebook financial records. */
+export function deleteCategory(data: DemoData, id: string): DemoData {
+  const {ids} = categoryDeletionImpact(data, id);
+  const detach = <T extends {categoryId?: string}>(record: T): T => {
+    if (!record.categoryId || !ids.has(record.categoryId)) return record;
+    const next = {...record};
+    delete next.categoryId;
+    return next;
+  };
+  return {
+    ...data,
+    categories: data.categories.filter(c => !ids.has(c.id)),
+    transactions: data.transactions.map(detach),
+    commitments: data.commitments.map(detach),
+  };
 }

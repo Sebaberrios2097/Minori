@@ -1,0 +1,45 @@
+name: minori-dev
+x-minori: &minori
+  image: minori-app:local
+  build:
+    context: ..
+    dockerfile: Dockerfile
+  environment:
+    ASPNETCORE_ENVIRONMENT: Development
+    ConnectionStrings__Minori: "Host=postgres;Port=5432;Database=minori;Username=minori;Password=${MINORI_DB_PASSWORD:?Define MINORI_DB_PASSWORD}"
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: minori
+      POSTGRES_USER: minori
+      POSTGRES_PASSWORD: ${MINORI_DB_PASSWORD:?Define MINORI_DB_PASSWORD}
+    volumes:
+      - minori_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U minori -d minori"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+  migrate:
+    <<: *minori
+    command: ["--migrate"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+  app:
+    <<: *minori
+    ports:
+      - "127.0.0.1:5090:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "dotnet", "Minori.Api.dll", "--healthcheck"]
+      interval: 10s
+      timeout: 8s
+      retries: 10
+    restart: unless-stopped
+volumes:
+  minori_pgdata:

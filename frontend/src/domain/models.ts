@@ -4,10 +4,10 @@ export type Money = { minor: number; currency: Currency };
 export type ProductType = 'depositary' | 'credit-card' | 'credit-line' | 'cash' | 'investment' | 'time-deposit' | 'other';
 export type AccountKind = 'checking' | 'sight' | 'savings' | 'wallet' | 'other';
 export type ProductSource = 'manual' | 'okaname';
-/** Available is the signed difference limit - used; a negative value represents excess usage. */
+/** Available is max(0, limit - used); excess is separately derived from used - limit. */
 export type CreditBalance = { currency: Currency; limitMinor: number; usedMinor: number; availableMinor: number };
 export type CardPattern = 'solid' | 'rings' | 'diagonal' | 'wave' | 'grid' | 'dots' | 'facets' | 'aurora' | 'dragon' | 'japan';
-export type ProductAppearance = { artUrl?: string; logoUrl?: string; backgroundColor?: string; accentColor?: string; textColor?: string; pattern?: CardPattern };
+export type ProductAppearance = { artUrl?: string; logoUrl?: string; backgroundColor?: string; accentColor?: string; textColor?: string; textColorMode?: 'custom'; pattern?: CardPattern };
 export type CreditStatementAmount = { currency: Currency; billedMinor: number; minimumPaymentMinor?: number };
 /** A manually recorded statement, uniquely identified by its closing date on one card. */
 export type CreditStatement = { billingDate: string; dueDate?: string; amounts: CreditStatementAmount[] };
@@ -48,7 +48,10 @@ export interface FinancialProduct {
   systemManaged?: boolean;
 }
 export interface PaymentInstrument { id: string; productId: string; type: 'debit-card'; name: string; last4?: string; brand?: string; }
-export interface Category { id: string; name: string; color: string; icon?: string; uses: 'expense' | 'income' | 'both' | 'transfer'; parentId?: string; }
+export type CategoryUsageKind = 'expense' | 'income' | 'transfer';
+/** All seven non-empty combinations; "both" retains its original income + expense meaning. */
+export type CategoryUsage = CategoryUsageKind | 'both' | 'expense-transfer' | 'income-transfer' | 'all';
+export interface Category { id: string; name: string; color: string; icon?: string; uses: CategoryUsage; parentId?: string; }
 export type TransactionKind = 'expense' | 'income' | 'transfer' | 'card-payment';
 export interface Transaction {
   id: string; productId: string; name: string; description: string; note?: string;

@@ -1,0 +1,330 @@
+[
+  {
+    "key": "housing",
+    "name": "Hogar",
+    "icon": "house",
+    "color": "#5720B3",
+    "uses": "expense",
+    "children": [
+      {
+        "key": "rent",
+        "name": "Arriendo o dividendo",
+        "icon": "building"
+      },
+      {
+        "key": "bills",
+        "name": "Servicios básicos",
+        "icon": "zap"
+      },
+      {
+        "key": "internet",
+        "name": "Internet y telefonía",
+        "icon": "wifi"
+      },
+      {
+        "key": "maintenance",
+        "name": "Mantención del hogar",
+        "icon": "wrench"
+      }
+    ]
+  },
+  {
+    "key": "food",
+    "name": "Alimentación",
+    "icon": "utensils",
+    "color": "#B92A8B",
+    "uses": "expense",
+    "children": [
+      {
+        "key": "groceries",
+        "name": "Supermercado",
+        "icon": "basket"
+      },
+      {
+        "key": "restaurants",
+        "name": "Restaurantes",
+        "icon": "utensils"
+      },
+      {
+        "key": "cafes",
+        "name": "Cafeterías",
+        "icon": "coffee"
+      },
+      {
+        "key": "delivery",
+        "name": "Comida a domicilio",
+        "icon": "truck"
+      }
+    ]
+  },
+  {
+    "key": "transport",
+    "name": "Transporte",
+    "icon": "car",
+    "color": "#FC7A26",
+    "uses": "expense",
+    "children": [
+      {
+        "key": "public",
+        "name": "Transporte público",
+        "icon": "bus"
+      },
+      {
+        "key": "fuel",
+        "name": "Combustible",
+        "icon": "fuel"
+      },
+      {
+        "key": "parking",
+        "name": "Estacionamiento y peajes",
+        "icon": "car"
+      },
+      {
+        "key": "maintenance",
+        "name": "Mantención del vehículo",
+        "icon": "wrench"
+      },
+      {
+        "key": "taxi",
+        "name": "Taxi y aplicaciones",
+        "icon": "car"
+      }
+    ]
+  },
+  {
+    "key": "health",
+    "name": "Salud",
+    "icon": "health",
+    "color": "#168A5B",
+    "uses": "expense",
+    "children": [
+      {
+        "key": "medical",
+        "name": "Consultas y exámenes",
+        "icon": "doctor"
+      },
+      {
+        "key": "medicine",
+        "name": "Medicamentos",
+        "icon": "pill"
+      },
+      {
+        "key": "insurance",
+        "name": "Seguros y salud",
+        "icon": "health"
+      }
+    ]
+  },
+  {
+    "key": "shopping",
+    "name": "Compras personales",
+    "icon": "bag",
+    "color": "#9270D6",
+    "uses": "expense",
+    "children": [
+      {
+        "key": "clothes",
+        "name": "Ropa y calzado",
+        "icon": "shirt"
+      },
+      {
+        "key": "care",
+        "name": "Cuidado personal",
+        "icon": "scissors"
+      },
+      {
+        "key": "tech",
+        "name": "Tecnología",
+        "icon": "monitor"
+      },
+      {
+        "key": "other",
+        "name": "Otras compras",
+        "icon": "bag"
+      }
+    ]
+  },
+  {
+    "key": "leisure",
+    "name": "Ocio y entretenimiento",
+    "icon": "gamepad",
+    "color": "#B92A8B",
+    "uses": "expense",
+    "children": [
+      {
+        "key": "subscriptions",
+        "name": "Suscripciones",
+        "icon": "calendar"
+      },
+      {
+        "key": "events",
+        "name": "Cine y eventos",
+        "icon": "film"
+      },
+      {
+        "key": "sports",
+        "name": "Deporte",
+        "icon": "fitness"
+      },
+      {
+        "key": "games",
+        "name": "Videojuegos",
+        "icon": "gamepad"
+      },
+      {
+        "key": "travel",
+        "name": "Viajes y vacaciones",
+        "icon": "plane"
+      }
+    ]
+  },
+  {
+    "key": "education",
+    "name": "Educación",
+    "icon": "education",
+    "color": "#247FAD",
+    "uses": "expense",
+    "children": [
+      {
+        "key": "tuition",
+        "name": "Matrícula y mensualidades",
+        "icon": "education"
+      },
+      {
+        "key": "courses",
+        "name": "Cursos",
+        "icon": "book"
+      },
+      {
+        "key": "supplies",
+        "name": "Libros y materiales",
+        "icon": "book"
+      }
+    ]
+  },
+  {
+    "key": "family",
+    "name": "Familia y mascotas",
+    "icon": "users",
+    "color": "#B77512",
+    "uses": "expense",
+    "children": [
+      {
+        "key": "family",
+        "name": "Apoyo familiar",
+        "icon": "users"
+      },
+      {
+        "key": "children",
+        "name": "Hijos",
+        "icon": "baby"
+      },
+      {
+        "key": "pets",
+        "name": "Mascotas",
+        "icon": "pet"
+      },
+      {
+        "key": "gifts",
+        "name": "Regalos y donaciones",
+        "icon": "gift"
+      }
+    ]
+  },
+  {
+    "key": "finance",
+    "name": "Gastos financieros",
+    "icon": "bank",
+    "color": "#837491",
+    "uses": "expense",
+    "children": [
+      {
+        "key": "fees",
+        "name": "Comisiones bancarias",
+        "icon": "receipt"
+      },
+      {
+        "key": "interest",
+        "name": "Intereses",
+        "icon": "banknote"
+      },
+      {
+        "key": "tax",
+        "name": "Impuestos y trámites",
+        "icon": "receipt"
+      }
+    ]
+  },
+  {
+    "key": "income",
+    "name": "Ingresos",
+    "icon": "wallet",
+    "color": "#168A5B",
+    "uses": "income",
+    "children": [
+      {
+        "key": "salary",
+        "name": "Sueldo",
+        "icon": "briefcase"
+      },
+      {
+        "key": "freelance",
+        "name": "Honorarios",
+        "icon": "banknote"
+      },
+      {
+        "key": "sales",
+        "name": "Ventas",
+        "icon": "bag"
+      },
+      {
+        "key": "bonus",
+        "name": "Bonos y otros ingresos",
+        "icon": "wallet"
+      },
+      {
+        "key": "refund",
+        "name": "Reembolsos",
+        "icon": "receipt"
+      }
+    ]
+  },
+  {
+    "key": "transfer",
+    "name": "Transferencias",
+    "icon": "transfer",
+    "color": "#247FAD",
+    "uses": "transfer",
+    "children": [
+      {
+        "key": "accounts",
+        "name": "Entre mis cuentas",
+        "icon": "transfer"
+      },
+      {
+        "key": "card",
+        "name": "Pago de tarjeta",
+        "icon": "card"
+      },
+      {
+        "key": "saving",
+        "name": "Traspaso a ahorros",
+        "icon": "savings"
+      }
+    ]
+  },
+  {
+    "key": "other",
+    "name": "Otros",
+    "icon": "tag",
+    "color": "#837491",
+    "uses": "both",
+    "children": [
+      {
+        "key": "general",
+        "name": "General",
+        "icon": "tag"
+      }
+    ]
+  }
+]

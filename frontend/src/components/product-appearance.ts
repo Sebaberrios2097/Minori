@@ -7,6 +7,6 @@ export function productAppearanceProps(appearance?: ProductAppearance) {
   if(!visual)return {className:'',style:undefined};
   return {
     className:' has-product-design design-'+visual.pattern,
-    style:{'--product-background':visual.background,'--product-accent':visual.accent,'--product-text':visual.text,'--product-pattern-opacity':visual.opacity} as CSSProperties,
+    style:{'--product-background':visual.surface,'--product-accent':visual.accent,'--product-text':visual.text,'--product-pattern-opacity':visual.opacity} as CSSProperties,
   };
 }

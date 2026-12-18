@@ -3,11 +3,12 @@ import { ArrowUpRight, CalendarDays, Check, CreditCard, Minus, Pencil, Plus, Rec
 import { Link } from 'react-router-dom';
 import { useData } from '../app/providers';
 import { Empty, MonthPicker, SideDrawer } from '../components/ui';
+import type { CloseDialog } from '../components/modal-dialog';
 import { InlineSelect } from '../components/inline-select';
 import { productAppearanceProps } from '../components/product-appearance';
 import { currentMonth, dateLabel, formatMoney, moneyDate, productPath } from '../domain/finance';
 import { isCommitmentDate } from '../domain/commitments';
-import { datedStatements, hasUndatedStatement, isCreditCard, paymentDateStatus, recordCardStatement, statementBreakdown, statementRows, type StatementRow } from '../domain/card-statements';
+import { datedStatements, hasUndatedStatement, isCreditCard, paymentDateStatus, statementBreakdown, statementRows, type StatementRow } from '../domain/card-statements';
 import { hasCardSchedule, upcomingCardClose } from '../domain/card-schedule';
 import { minorAsInput, parseProductAmount } from '../domain/products';
 import type { CreditStatement, CreditStatementAmount, Currency, FinancialProduct } from '../domain/models';
@@ -78,7 +79,7 @@ function StatementEditor({products,target,onClose,onSaved}:{products:FinancialPr
   const editing=!!target.statement||!!(product&&hasUndatedStatement(product));
   const changeProduct=(id:string)=>{const next=manual.find(p=>p.id===id);if(!next)return;setProductId(id);setFields(initialFields(next,undefined,hasUndatedStatement(next)));setError('');};
   const changeAmount=(currency:Currency,patch:Partial<AmountDraft>)=>setFields(f=>({...f,amounts:f.amounts.map(a=>a.currency===currency?{...a,...patch}:a)}));
-  const submit=(event:FormEvent)=>{
+  const submit=async (event:FormEvent,close:CloseDialog)=>{
     event.preventDefault();setError('');
     try{
       if(!product)throw new Error('Selecciona una tarjeta de crédito.');
@@ -87,11 +88,11 @@ function StatementEditor({products,target,onClose,onSaved}:{products:FinancialPr
         return {currency:a.currency,billedMinor:parseProductAmount(a.billed,a.currency,'Monto facturado'),minimumPaymentMinor:a.minimum.trim()?parseProductAmount(a.minimum,a.currency,'Pago mínimo'):undefined};
       });
       const statement={billingDate:fields.billingDate,dueDate:fields.dueDate||undefined,amounts};
-      update(data=>recordCardStatement(data,product.id,statement,target.statement?.billingDate??(hasUndatedStatement(product)?'':undefined)));
-      onSaved(statement.billingDate);
+      await update({kind:'record-statement',productId:product.id,statement,editingDate:target.statement?.billingDate??(hasUndatedStatement(product)?'':undefined)});
+      close(()=>onSaved(statement.billingDate));
     }catch(err){setError(err instanceof Error?err.message:'No se pudo guardar el estado de cuenta.');}
   };
-  return <SideDrawer title={editing?'Editar estado de cuenta':'Registrar estado de cuenta'} onClose={onClose}><form className="form-stack product-editor statement-editor-form" onSubmit={submit}>
+  return <SideDrawer title={editing?'Editar estado de cuenta':'Registrar estado de cuenta'} onClose={onClose}>{close=><form className="form-stack product-editor statement-editor-form" onSubmit={e=>submit(e,close)}>
     <div className="product-editor-fields account-identity-fields">{target.statement||target.undated?<div className="product-editor-row"><span>Tarjeta</span><strong>{product?cardName(product):'No disponible'}</strong></div>:<InlineSelect label="Tarjeta" value={productId} options={manual.map(p=>({value:p.id,label:cardName(p)}))} onChange={changeProduct}/>}</div>
     {product&&<div className="statement-editor-card"><CardThumb product={product}/><span className="statement-name"><strong>{cardName(product)}</strong><small>{cardSubtitle(product)}</small></span></div>}
     {product&&hasUndatedStatement(product)&&<p className="form-help">Hay un estado sin fecha de cierre. Completa su fecha para incorporarlo al historial.</p>}
@@ -100,8 +101,8 @@ function StatementEditor({products,target,onClose,onSaved}:{products:FinancialPr
     {fields.amounts.map(amount=><section className="product-editor-section" key={amount.currency}><header><h3>Facturación {amount.currency}</h3></header><div className="product-editor-fields"><AmountRow label="Monto facturado" currency={amount.currency} optional placeholder="Sin informar" value={amount.billed} onChange={billed=>changeAmount(amount.currency,{billed})}/><AmountRow label="Pago mínimo" currency={amount.currency} optional placeholder="Sin informar" value={amount.minimum} onChange={minimum=>changeAmount(amount.currency,{minimum})}/></div></section>)}
     <p className="form-help">Registrar un estado de cuenta no modifica los cupos ni crea un movimiento o un pago. Utiliza las cifras del estado de cuenta.</p>
     {error&&<p className="form-error" role="alert">{error}</p>}
-    <div className="drawer-actions"><button type="button" className="button secondary" onClick={onClose}>Cancelar</button><button type="submit" className="button primary" disabled={!product}>Guardar estado</button></div>
-  </form></SideDrawer>;
+    <div className="drawer-actions"><button type="button" className="button secondary" onClick={()=>close()}>Cancelar</button><button type="submit" className="button primary" disabled={!product}>Guardar estado</button></div>
+  </form>}</SideDrawer>;
 }
 
 export function Cards(){
@@ -117,7 +118,7 @@ export function Cards(){
   const missing=products.filter(p=>!datedStatements(p).length);
   const today=moneyDate();
   const toggle=(id:string)=>setExcluded(old=>{const next=new Set(old);if(next.has(id))next.delete(id);else next.add(id);return next;});
-  return <div className="card-statements-page"><div className="page-heading product-detail-heading"><div><h1>Tarjetas<span className="accent-dot">.</span></h1><p>Estados de cuenta y fechas de facturación de tus tarjetas de crédito.</p></div><div className="heading-actions"><Link to="/cuentas" className="button secondary">Administrar productos</Link><button className="button secondary" onClick={()=>setAdding(true)}><Plus size={17}/> Agregar tarjeta</button><button className="button primary" disabled={!products.some(p=>p.source==='manual')} onClick={()=>setEditor({})}><ReceiptText size={18}/> Registrar estado</button></div></div>
+  return <div className="card-statements-page"><div className="page-heading product-detail-heading"><div><h1>Facturación de tarjetas<span className="accent-dot">.</span></h1><p>Estados de cuenta y fechas de facturación de tus tarjetas de crédito.</p></div><div className="heading-actions"><Link to="/cuentas" className="button secondary">Administrar productos</Link><button className="button secondary" onClick={()=>setAdding(true)}><Plus size={17}/> Agregar tarjeta</button><button className="button primary" disabled={!products.some(p=>p.source==='manual')} onClick={()=>setEditor({})}><ReceiptText size={18}/> Registrar estado</button></div></div>
     {!products.length?<section className="panel statement-empty"><Empty title="Sin tarjetas de crédito" text="Agrega una tarjeta para comenzar a registrar sus estados de cuenta."/><button type="button" className="button primary" onClick={()=>setAdding(true)}><Plus size={17}/> Agregar tarjeta</button></section>:<>
       <div className="statement-toolbar"><div className="statement-period" role="group" aria-label="Período de facturación"><button type="button" aria-pressed={mode==='latest'} onClick={()=>setMode('latest')}>Últimos estados</button><button type="button" aria-pressed={mode==='month'} onClick={()=>setMode('month')}>Por mes de cierre</button></div>{mode==='month'&&<MonthPicker month={month} onChange={setMonth}/>}</div>
       <div className="statement-dashboard"><BillingSummary rows={rows} currency={currentCurrency} currencies={currencies} onCurrency={setCurrency} excluded={excluded} onToggle={toggle} products={products}/><ClosingCalendar products={products} today={today}/></div>

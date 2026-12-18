@@ -158,3 +158,11 @@ Completar responsable, contacto y representantes; bases de licitud, inventario d
 ## Prueba local de registro (18-12-2026)
 
 El alta prueba alias, correo inventado, contraseña exclusiva, declaración de 18+ sin fecha de nacimiento y confirmaciones separadas de los borradores y del uso de prueba. Las evidencias locales guardan declaración, fecha y versión, no acreditan edad, identidad, licitud ni consentimiento de producción. No se recolectan métricas ni se envían correos, sugerencias o finanzas. Los registros de prueba quedan en localStorage del origen y pueden ser leídos por terceros con acceso a ese navegador; no admitir datos reales. La exportación excluye hashes y se permite eliminar una cuenta local; validar los controles y revisar jurídicamente antes de cualquier beta con datos reales.
+
+## Prueba interna de cuenta con API (18-12-2026)
+
+Se añade una alternativa optativa al prototipo local, exclusivamente para desarrollo con información inventada. La cuenta ficticia (alias, correo declarado, hash, confirmaciones de prueba, preferencia simulada y sesión) se conserva en la base PostgreSQL del desarrollador. Los registros financieros continúan exclusivamente en el navegador, sin sincronización ni importación automática; la interfaz presenta un aviso y confirmación adicional api-1. Los borradores v0.3 siguen siendo documentos no vigentes de referencia para el prototipo local y no autorizan datos reales. No hay recuperación de cuenta ni eliminación remota de copias financieras de otros dispositivos.
+
+## Cambio del prototipo a persistencia de servidor
+
+Los borradores v0.4 describen la prueba privada en la que las cuentas y los registros financieros ficticios se guardan mediante la API en PostgreSQL. Se mantiene el modelo híbrido como evolución futura, no como modo actual. Las confirmaciones de las nuevas altas se identifican con las versiones 0.4 y api-2. No se importan automáticamente datos locales anteriores, las simulaciones no se almacenan y no se autoriza uso de datos reales. Los textos y la interfaz advierten sobre el almacenamiento en servidor, sin prometer disponibilidad, cifrado ni cumplimiento de producción.

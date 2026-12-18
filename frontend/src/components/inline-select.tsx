@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
+import { inlineSelectPlacement } from './inline-select-placement';
 
 type Option<T extends string> = { value: T; label: string };
 
@@ -19,21 +20,28 @@ export function InlineSelect<T extends string>({ label, value, options, onChange
   const selected = Math.max(0, options.findIndex(option => option.value === value));
 
   const show = (index = selected) => {
-    const bounds = root.current?.getBoundingClientRect();
-    if (bounds) {
-      const drawer = root.current?.closest('.side-drawer-body')?.getBoundingClientRect();
-      const top = Math.max(0, drawer?.top ?? 0);
-      const bottom = Math.min(window.innerHeight, drawer?.bottom ?? window.innerHeight);
-      const below = bottom - bounds.bottom - 8;
-      const before = bounds.top - top - 8;
-      const desired = Math.min(240, options.length * 40 + 12);
-      const preferAbove = below < desired && before > below;
-      setAbove(preferAbove);
-      setMenuHeight(Math.max(100, Math.min(desired, preferAbove ? before : below)));
-    }
     setActive(index);
     setOpen(true);
   };
+  useLayoutEffect(() => {
+    if (!open) return;
+    const drawer = root.current?.closest('.side-drawer-body');
+    const position = () => {
+      const bounds = root.current?.getBoundingClientRect();
+      if (!bounds) return;
+      const viewport = drawer?.getBoundingClientRect();
+      const top = Math.max(0, viewport?.top ?? 0);
+      const bottom = Math.min(window.innerHeight, viewport?.bottom ?? window.innerHeight);
+      const placement = inlineSelectPlacement(bounds,{top,bottom},options.length);
+      if (!placement) { setOpen(false); return; }
+      setAbove(placement.above);
+      setMenuHeight(placement.maxHeight);
+    };
+    position();
+    drawer?.addEventListener('scroll', position, {passive:true});
+    window.addEventListener('resize', position);
+    return () => { drawer?.removeEventListener('scroll', position); window.removeEventListener('resize', position); };
+  }, [open, options.length]);
   const choose = (index: number) => {
     const option = options[index];
     if (!option) return;

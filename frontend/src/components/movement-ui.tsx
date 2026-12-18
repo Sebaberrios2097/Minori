@@ -5,6 +5,7 @@ import { categoryPathName } from '../domain/categories';
 import { categoryColor, CategoryIcon } from './category-icons';
 import { productLabel } from '../domain/finance';
 import { productAppearanceProps } from './product-appearance';
+import { useModalDialog, type CloseDialog } from './modal-dialog';
 
 export function CategoryPill({ categories, id, onClick, expanded }: { categories: Category[]; id?: string; onClick?: () => void; expanded?: boolean }) {
   const category=categories.find(c=>c.id===id);
@@ -62,22 +63,11 @@ export function ProductCarousel({ products, value, defaultId, label, expanded, o
   </div>;
 }
 
-export function CenteredMovementDialog({ children,onClose,wide }: {children:ReactNode;onClose:()=>void;wide:boolean}) {
-  const ref=useRef<HTMLDialogElement>(null);
+export function CenteredMovementDialog({ children,onClose,wide }: {children:ReactNode | ((close:CloseDialog)=>ReactNode);onClose:()=>void;wide:boolean}) {
   const titleId=useId();
-  const outside=useRef(false);
-  useEffect(()=>{
-    const dialog=ref.current;if(!dialog)return;
-    const opener=document.activeElement instanceof HTMLElement?document.activeElement:null;
-    const previous=document.body.style.overflow;document.body.style.overflow='hidden';
-    if(!dialog.open)dialog.showModal();
-    return()=>{if(dialog.open)dialog.close();document.body.style.overflow=previous;if(opener?.isConnected)opener.focus({preventScroll:true});};
-  },[]);
-  return <dialog ref={ref} className={'movement-dialog '+(wide?'is-wide':'')} aria-labelledby={titleId}
-    onCancel={e=>{e.preventDefault();onClose();}}
-    onPointerDown={e=>{const r=e.currentTarget.getBoundingClientRect();outside.current=e.target===e.currentTarget&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom);}}
-    onClick={e=>{if(outside.current&&e.target===e.currentTarget)onClose();outside.current=false;}}>
-    <header className="movement-dialog-header"><div><span className="movement-dialog-icon"><CalendarDays size={20}/></span><h2 id={titleId}>Nuevo movimiento</h2></div><button type="button" className="icon-button" aria-label="Cerrar ventana (conservar borrador)" onClick={onClose}><X size={21}/></button></header>
-    {children}
+  const {close,dialogProps}=useModalDialog(onClose);
+  return <dialog {...dialogProps} className={'movement-dialog '+(wide?'is-wide':'')} aria-labelledby={titleId}>
+    <header className="movement-dialog-header"><div><span className="movement-dialog-icon"><CalendarDays size={20}/></span><h2 id={titleId}>Nuevo movimiento</h2></div><button type="button" className="icon-button" aria-label="Cerrar ventana (conservar borrador)" onClick={()=>close()}><X size={21}/></button></header>
+    {typeof children==='function'?children(close):children}
   </dialog>;
 }

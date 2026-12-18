@@ -23,3 +23,11 @@ Registro local de cuentas ficticias, sin usuarios precargados. Los datos de cuen
 - **Correo y métricas:** no enviar detalles financieros a direcciones no comprobadas; separar avisos operativos de recordatorios/marketing, aplicar consentimiento y baja por finalidad. No instalar SDK externo de publicidad, huellas de navegador ni telemetría individual que contradiga las decisiones de privacidad; validar anonimización de métricas y tratar sugerencias identificables como datos personales.
 
 No anunciar seguridad real ni conformidad hasta implementar y verificar los controles.
+
+## API de cuentas de desarrollo
+
+El primer incremento implementa hash de contraseña mediante PasswordHasher de ASP.NET Core, cookie HttpOnly/SameSite Strict (Secure salvo desarrollo HTTP), token aleatorio con hash en PostgreSQL, revocación en servidor, caducidad absoluta de ocho horas, limitación inicial por IP, cabecera no simple obligatoria para escrituras y ausencia de CORS. El ID esperado en cabecera solo se compara con la sesión; no se utiliza para elegir un propietario. La prueba es optativa y queda bloqueada fuera de Development. Pendientes controles y pruebas de producción descritos arriba; no usar datos reales.
+
+## Persistencia financiera API
+
+Los comandos se autorizan mediante la sesión del servidor y se comparan con el propietario esperado por la UI. Cada agregado queda asociado por PK/FK a la cuenta y se actualiza atómicamente con una revisión; una revisión desactualizada produce 409. El borrado de cuenta elimina las sesiones y el perfil financiero mediante relaciones en cascada. La prueba Docker queda restringida a loopback, PostgreSQL no publica puerto y la contraseña de desarrollo se conserva en un archivo ignorado por Git. El modo HTTP de desarrollo y la ausencia de auditoría/backup probado impiden considerar esta entrega apta para producción.

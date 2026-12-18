@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useData } from '../app/providers';
 import { ProductCard } from '../components/ui';
-import { defaultMovementProduct, isMovementProduct, setDefaultMovementProduct } from '../domain/movements';
+import { defaultMovementProduct, isMovementProduct } from '../domain/movements';
 import { productPath } from '../domain/finance';
 import type { FinancialProduct } from '../domain/models';
 import { AccountForm } from './account-form';
@@ -17,7 +17,7 @@ export function ManagedProductCard({product}: {product:FinancialProduct}) {
     <ProductCard product={product} association={association} onClick={()=>navigate(productPath(product.id))}
       onEdit={product.source==='manual'?()=>setEditing(true):undefined}
       selected={defaultMovementProduct(data,'expense')===product.id}
-      onDefault={isMovementProduct(product,'expense')?()=>{try{update(d=>setDefaultMovementProduct(d,product.id));}catch{/* DataProvider muestra el error. */}}:undefined}/>
+      onDefault={isMovementProduct(product,'expense')?async ()=>{try{await update({kind:'default-product',productId:product.id});}catch{/* DataProvider muestra el error. */}}:undefined}/>
     {editing&&<AccountForm product={product} onClose={()=>setEditing(false)}/>}
   </>;
 }

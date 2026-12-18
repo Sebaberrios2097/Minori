@@ -1,0 +1,101 @@
+using System.Text.RegularExpressions;
+using System.Text.Json;
+
+namespace Minori.Api.Finance;
+
+public static partial class FinanceRules
+{
+    record Institution(string Code,string Name);
+    static readonly Lazy<Dictionary<string,string>> InstitutionNames = new(LoadInstitutions);
+    static Dictionary<string,string> LoadInstitutions()
+    {
+        using var stream=typeof(FinanceRules).Assembly.GetManifestResourceStream("Minori.Api.Finance.institutions.json") ?? throw new InvalidOperationException("Catálogo de instituciones ausente.");
+        return JsonSerializer.Deserialize<Institution[]>(stream,Json)!.ToDictionary(x=>x.Code,x=>x.Name);
+    }
+    static void ValidateAmounts(StatementAmount[] amounts,Product? p=null)
+    {
+        Require(amounts != null && amounts.Length<=3 && amounts.All(a=>a!=null) && amounts.Select(a=>a.Currency).Distinct().Count()==amounts.Length,"Define un monto único por moneda.");
+        foreach(var a in amounts!)
+            Require(Currencies.Contains(a.Currency) && Nonnegative(a.BilledMinor) && (a.MinimumPaymentMinor==null || Nonnegative(a.MinimumPaymentMinor.Value)&&a.MinimumPaymentMinor<=a.BilledMinor) &&
+                (p==null||p.CreditBalances.Any(b=>b.Currency==a.Currency)),"Monto facturado o pago mínimo inválido.");
+    }
+    static void ValidateStatement(CreditStatement s)
+    {
+        Require(Date(s.BillingDate)&&OptionalDate(s.DueDate)&&NotBefore(s.DueDate,s.BillingDate),"Fechas de facturación inválidas.");
+        ValidateAmounts(s.Amounts);
+    }
+    static void ValidateProduct(Product p,FinancialData d)
+    {
+        Require(Id(p.Id)&&Text(p.Name,70)&&Optional(p.Alias,40)&&Optional(p.InstitutionName,60)&&Optional(p.InstitutionCode,80)&&p.Country=="CL"&&Types.Contains(p.Type)&&p.Source=="manual","Producto inválido.");
+        Require(p.Last4==null || Regex.IsMatch(p.Last4,@"^\d{4}$"),"Solo se admiten los últimos cuatro dígitos.");
+        Require(p.AccountKind==null || new[]{"checking","sight","savings","wallet","other"}.Contains(p.AccountKind),"Clase de cuenta inválida.");
+        Require(p.CardBrand==null || new[]{"VISA","MASTERCARD","AMEX","UNKNOWN"}.Contains(p.CardBrand),"Marca inválida.");
+        if(p.Appearance is {} a) Require((a.BackgroundColor==null||Color(a.BackgroundColor))&&(a.AccentColor==null||Color(a.AccentColor))&&(a.TextColor==null||Color(a.TextColor))&&
+            (a.TextColorMode==null||a.TextColorMode=="custom"&&Color(a.TextColor))&&(a.Pattern==null||Patterns.Contains(a.Pattern)),"Apariencia inválida.");
+        Require(p.CreditBalances!=null&&p.CreditBalances.All(b=>b!=null),"Cupos inválidos.");
+        if(Credit(p))
+        {
+            Require(p.AvailableBalance==null&&p.CreditBalances!.Length>0&&p.CreditBalances.Length<=3&&p.CreditBalances.Select(b=>b.Currency).Distinct().Count()==p.CreditBalances.Length,"Define un cupo por moneda; el crédito no es saldo líquido.");
+            foreach(var b in p.CreditBalances!)Require(Currencies.Contains(b.Currency)&&Nonnegative(b.LimitMinor)&&Nonnegative(b.UsedMinor)&&b.AvailableMinor==Math.Max(0,b.LimitMinor-b.UsedMinor),"Cupo inválido.");
+        }
+        else Require(p.CreditBalances!.Length==0&&p.AvailableBalance!=null&&Currencies.Contains(p.AvailableBalance.Currency)&&Nonnegative(p.AvailableBalance.Minor),"Saldo de cuenta inválido.");
+        if(p.LinkedDepositAccountId!=null)Require(p.Type=="credit-line"&&d.Products.Any(o=>o.Id==p.LinkedDepositAccountId&&o.Active&&o.Type=="depositary"),"La línea requiere una cuenta de depósito activa propia.");
+        if(p.Type!="credit-card")Require(p.BillingDay==null&&p.PaymentDay==null&&p.LastBillingDate==null&&p.NextBillingDate==null&&p.PaymentDueDate==null&&p.NextPaymentDueDate==null&&
+            (p.StatementAmounts?.Length??0)==0&&(p.StatementHistory?.Length??0)==0,"La facturación solo corresponde a tarjetas.");
+        else
+        {
+            Require(p.BillingDay==null&&p.PaymentDay==null || p.BillingDay is >=1 and <=31 && p.PaymentDay is >=1 and <=31,"Selecciona ambos días de facturación y pago.");
+            Require(OptionalDate(p.LastBillingDate)&&OptionalDate(p.NextBillingDate)&&OptionalDate(p.PaymentDueDate)&&OptionalDate(p.NextPaymentDueDate)&&
+                NotBefore(p.PaymentDueDate,p.LastBillingDate)&&(p.NextBillingDate==null||p.LastBillingDate==null||string.CompareOrdinal(p.NextBillingDate,p.LastBillingDate)>0)&&
+                (p.NextPaymentDueDate==null||p.NextBillingDate!=null&&NotBefore(p.NextPaymentDueDate,p.NextBillingDate)),"Fechas de tarjeta inválidas.");
+            ValidateAmounts(p.StatementAmounts??[],p);
+            var dates=new HashSet<string>();
+            foreach(var s in p.StatementHistory??[]){ValidateStatement(Need(s));Require(p.LastBillingDate!=null&&string.CompareOrdinal(s.BillingDate,p.LastBillingDate)<0&&dates.Add(s.BillingDate),"Cierres anteriores duplicados o inválidos.");}
+        }
+    }
+    static FinancialData SaveProduct(FinancialData d,Product p)
+    {
+        ValidateProduct(p,d);
+        var old=d.Products.SingleOrDefault(x=>x.Id==p.Id);
+        if(p.InstitutionCode!=null&&(p.InstitutionCode!=old?.InstitutionCode||p.InstitutionName!=old?.InstitutionName))
+            Require(InstitutionNames.Value.TryGetValue(p.InstitutionCode,out var name)&&name==p.InstitutionName,"Selecciona una institución válida del catálogo.");
+        Require(p.Active,"El producto debe estar activo.");
+        if(old==null)
+        {
+            Require(p.Type!="cash"&&p.SystemManaged!=true,"El efectivo base es único.");
+            Require(!Credit(p)||p.CreditBalances.Any(b=>b.Currency=="CLP"),"Define el cupo nacional en CLP.");
+            Require((p.StatementHistory?.Length??0)==0,"Registra el historial desde Facturación.");
+        }
+        else
+        {
+            Require(old.Active&&p.Type==old.Type&&p.Source==old.Source&&p.SystemManaged==old.SystemManaged,"No se puede cambiar el tipo, origen o propiedad del producto.");
+            Require(Same(old.StatementHistory,p.StatementHistory),"Edita los cierres desde Facturación.");
+            if(old.Type=="cash")Require(p.Name==old.Name&&Same(p.AvailableBalance,old.AvailableBalance)&&p.InstitutionCode==null&&p.InstitutionName==null&&p.Last4==null,"El saldo y nombre del efectivo se conservan.");
+            foreach(var b in old.CreditBalances)
+                if(!p.CreditBalances.Any(n=>n.Currency==b.Currency))
+                    Require(b.UsedMinor==0&&!(old.StatementAmounts??[]).Any(a=>a.Currency==b.Currency&&a.BilledMinor>0)&&!d.Transactions.Any(t=>t.ProductId==old.Id&&t.Amount.Currency==b.Currency),"No se puede retirar una moneda con deuda, facturación o movimientos.");
+            if(old.AvailableBalance!=null)Require(p.AvailableBalance?.Currency==old.AvailableBalance.Currency,"No se puede cambiar la moneda del saldo.");
+        }
+        return d with {Products=old==null?[..d.Products,p]:d.Products.Select(x=>x.Id==p.Id?p:x).ToArray()};
+    }
+    static FinancialData RecordStatement(FinancialData d,string? id,CreditStatement statement,string? editingDate)
+    {
+        var p=FindProduct(d,id);
+        Require(p.Type=="credit-card"&&p.Active,"Selecciona una tarjeta activa.");
+        ValidateStatement(statement);
+        var previous=(p.StatementHistory??[]).ToList();
+        if(p.LastBillingDate!=null)previous.Add(new(p.LastBillingDate,p.StatementAmounts??[],p.PaymentDueDate));
+        var undated=p.LastBillingDate==null&&(p.PaymentDueDate!=null||(p.StatementAmounts?.Length??0)>0);
+        Require(!undated||editingDate=="","Completa primero el estado sin fecha.");
+        Require(editingDate==null||editingDate==""&&undated||previous.Any(s=>s.BillingDate==editingDate),"Estado no disponible para editar.");
+        previous.RemoveAll(s=>s.BillingDate==editingDate);
+        Require(!previous.Any(s=>s.BillingDate==statement.BillingDate),"Ya existe un cierre en esa fecha.");
+        previous.Add(statement);
+        var ordered=previous.OrderByDescending(s=>s.BillingDate,StringComparer.Ordinal).ToArray();var latest=ordered[0];
+        ValidateAmounts(latest.Amounts,p);
+        var nextDate=p.NextBillingDate!=null&&string.CompareOrdinal(p.NextBillingDate,latest.BillingDate)>0?p.NextBillingDate:null;
+        var next=p with{LastBillingDate=latest.BillingDate,PaymentDueDate=latest.DueDate,StatementAmounts=latest.Amounts.Length==0?null:latest.Amounts,
+            StatementHistory=ordered.Length==1?null:ordered[1..],NextBillingDate=nextDate,NextPaymentDueDate=nextDate==null?null:p.NextPaymentDueDate};
+        return d with {Products=d.Products.Select(x=>x.Id==id?next:x).ToArray()};
+    }
+}

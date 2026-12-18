@@ -7,20 +7,28 @@ import { Empty, SideDrawer, MonthPicker, SectionTitle } from '../components/ui';
 import { AccountForm, CommitmentForm } from './forms';
 import { ManagedProductCard } from './managed-product-card';
 import { frequencyLabel } from '../domain/commitments';
-import type { Commitment, DueItem } from '../domain/models';
+import type { Commitment, DueItem, ProductType } from '../domain/models';
 
 
 export function Accounts() {
   const { data } = useData();
   const [params] = useSearchParams();
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<ProductType | null>(null);
   const sections = financialProductSections(data.products, true);
   const previousLink = params.get('producto');
   if (previousLink) return <Navigate to={productPath(previousLink)} replace/>;
   return <>
-    <div className="page-heading"><div><h1>Cuentas y tarjetas<span className="accent-dot">.</span></h1><p>Administra tus productos sin mezclar dinero y cupo de crédito.</p></div><button className="button primary" onClick={() => setAdding(true)}><Plus size={19}/> Agregar producto</button></div>
-    {sections.map(s => <section className="account-group" key={s.key}><SectionTitle title={s.title} subtitle={s.subtitle}/><div className="products-grid">{s.products.length ? s.products.map(p => <ManagedProductCard key={p.id} product={p}/>) : <div className="panel"><Empty title={s.empty}/></div>}</div></section>)}
-    {adding && <AccountForm onClose={() => setAdding(false)}/>}
+    <div className="page-heading"><div><h1>Cuentas y tarjetas<span className="accent-dot">.</span></h1><p>Administra tus productos sin mezclar dinero y cupo de crédito.</p></div><button className="button primary" onClick={() => setAdding('depositary')}><Plus size={19}/> Agregar producto</button></div>
+    {sections.map(s => <section className="account-group" key={s.key}>
+      <SectionTitle title={s.title} subtitle={s.subtitle}/>
+      <div className="products-grid">
+        {s.products.map(p => <ManagedProductCard key={p.id} product={p}/>)}
+        {s.addLabel ? <button type="button" className="product-card product-add-card" onClick={() => setAdding(s.key)}>
+          <Plus size={32} aria-hidden="true"/><span>{s.addLabel}</span>
+        </button> : !s.products.length && <div className="panel"><Empty title={s.empty}/></div>}
+      </div>
+    </section>)}
+    {adding && <AccountForm initialType={adding} onClose={() => setAdding(null)}/>}
   </>;
 }
 export { Movements } from './movements';
