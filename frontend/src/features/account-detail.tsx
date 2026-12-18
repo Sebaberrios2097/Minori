@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowDownLeft, ArrowLeft, ArrowUpRight, CreditCard, Landmark, Plus, Search, Star, Wallet } from 'lucide-react';
 import { useData } from '../app/providers';
 import { Empty, MonthPicker, ProductCard, SectionTitle, TransactionList } from '../components/ui';
-import { categorySpending, dateLabel, DEMO_MONTH, formatMoney, isSupportedProduct, productActivity, productLabel, productPath } from '../domain/finance';
+import { categorySpending, dateLabel, currentMonth, formatMoney, isSupportedProduct, productActivity, productLabel, productPath } from '../domain/finance';
 import type { Currency, FinancialProduct } from '../domain/models';
 import { defaultMovementProduct, isMovementProduct, setDefaultMovementProduct } from '../domain/movements';
 import { MovementForm } from './forms';
@@ -19,7 +19,7 @@ export function AccountDetail() {
 
 function ProductDetail({ product }: { product: FinancialProduct }) {
   const { data, update } = useData();
-  const [month, setMonth] = useState(DEMO_MONTH);
+  const [month, setMonth] = useState(currentMonth);
   const currencies = [...new Set([...(product.availableBalance ? [product.availableBalance.currency] : []), ...product.creditBalances.map(b => b.currency), ...data.transactions.filter(t => t.productId === product.id).map(t => t.amount.currency)])];
   const [currency, setCurrency] = useState<Currency>(currencies.includes('CLP') ? 'CLP' : currencies[0] ?? 'CLP');
   const [search, setSearch] = useState('');
@@ -40,7 +40,7 @@ function ProductDetail({ product }: { product: FinancialProduct }) {
       {product.creditBalances.map(b => <div className="currency-balance" key={b.currency}><h3>Cupo {b.currency}</h3><div className="account-current-balance"><span>Disponible</span><strong>{formatMoney({ minor:b.availableMinor,currency:b.currency })}</strong></div><div className="bar-track"><div className="bar-fill" style={{width:`${b.limitMinor ? Math.min(100,b.usedMinor/b.limitMinor*100) : 0}%`,background:'var(--brand)'}}/></div><dl><dt>Utilizado</dt><dd>{formatMoney({minor:b.usedMinor,currency:b.currency})}</dd><dt>Límite</dt><dd>{formatMoney({minor:b.limitMinor,currency:b.currency})}</dd></dl></div>)}
       {product.nextBillingDate && <p className="muted-text">Próxima facturación: {dateLabel(product.nextBillingDate)}</p>}{product.observedAt && <p className="muted-text">Última observación: {new Date(product.observedAt).toLocaleString('es-CL')}</p>}
       {debit.map(d => <div className="instrument" key={d.id}><CreditCard size={18}/><span>{d.name}{d.last4 && ` · •••• ${d.last4}`}</span><small>Débito</small></div>)}
-      {isMovementProduct(product,'expense') && <button type="button" className="button secondary account-default-button" aria-pressed={defaultMovementProduct(data,'expense')===product.id} onClick={()=>update(d=>setDefaultMovementProduct(d,product.id))}><Star size={16} fill={defaultMovementProduct(data,'expense')===product.id?'currentColor':'none'}/>{defaultMovementProduct(data,'expense')===product.id?'Producto predeterminado':'Usar como predeterminado'}</button>}{product.systemManaged && <p className="form-help">El efectivo no puede eliminarse ni desactivarse.</p>}</section>
+      {isMovementProduct(product,'expense') && <button type="button" className="button secondary account-default-button" aria-pressed={defaultMovementProduct(data,'expense')===product.id} onClick={()=>{try{update(d=>setDefaultMovementProduct(d,product.id));}catch{/* El proveedor muestra el aviso. */}}}><Star size={16} fill={defaultMovementProduct(data,'expense')===product.id?'currentColor':'none'}/>{defaultMovementProduct(data,'expense')===product.id?'Producto predeterminado':'Usar como predeterminado'}</button>}{product.systemManaged && <p className="form-help">El efectivo no puede eliminarse ni desactivarse.</p>}</section>
       <section className="panel activity-panel"><SectionTitle title="Actividad diaria" subtitle="Entradas y salidas registradas, incluidas transferencias y pagos" action={currencies.length > 1 ? <select aria-label="Moneda de análisis" value={currency} onChange={e => setCurrency(e.target.value as Currency)}>{currencies.map(c => <option key={c}>{c}</option>)}</select> : <span className="badge">{currency}</span>}/>
         <div className="activity-metrics"><div><span><ArrowDownLeft size={15}/> Entradas</span><strong className="income-text">+{money(activity.incoming)}</strong></div><div><span><ArrowUpRight size={15}/> Salidas</span><strong className="expense-text">−{money(activity.outgoing)}</strong></div><div><span>Flujo neto</span><strong>{money(activity.net)}</strong></div></div>
         <div className="activity-chart" aria-label="Gráfico de entradas y salidas por día">{activity.daily.map(d => <div className="daily-column" key={d.day} title={`Día ${d.day}: entradas ${money(d.incoming)}, salidas ${money(d.outgoing)}`}><div className="daily-bars"><i className="incoming" style={{height:`${d.incoming/max*100}%`}}/><i className="outgoing" style={{height:`${d.outgoing/max*100}%`}}/></div><small>{d.day === 1 || d.day % 5 === 0 ? d.day : ''}</small></div>)}</div><div className="legend"><span><i className="legend-incoming"/> Entradas</span><span><i className="legend-outgoing"/> Salidas</span></div>

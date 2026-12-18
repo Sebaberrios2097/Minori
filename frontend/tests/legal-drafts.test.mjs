@@ -15,7 +15,7 @@ test('ambos documentos tienen dieciséis secciones ordenadas y se identifican co
   for (const name of ['privacy-policy.md', 'terms-of-use.md']) {
     const draft = readDraft(readFileSync(new URL(`../src/legal/${name}`, import.meta.url), 'utf8'));
     assert.equal(draft.sections.length, 16);
-    assert.match(draft.lead[0], /Borrador v0\.2.*No vigente\./);
+    assert.match(draft.lead[0], /Borrador v0\.3.*No vigente\./);
     draft.sections.forEach(({ heading, blocks }, index) => {
       assert.ok(heading.startsWith(`${index + 1}. `));
       assert.ok(blocks.length > 0 && blocks.every(block => block.trim().length > 0));

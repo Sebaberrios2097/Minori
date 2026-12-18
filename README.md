@@ -2,7 +2,7 @@
 
 Aplicación de finanzas personales. Monorepositorio para el frontend, la futura API y las reglas del producto. Repositorio de destino: [Sebaberrios2097/Minori](https://github.com/Sebaberrios2097/Minori). La carpeta local preparada el 17-12-2026 no tenía metadatos Git y el acceso de red a GitHub estaba restringido; verificar la vinculación antes del primer commit/push.
 
-## Primera entrega: frontend de demostración
+## Prueba de registro y persistencia local
 
 ```powershell
 cd frontend
@@ -12,13 +12,15 @@ npm run dev
 
 Vite muestra la URL local al iniciar. Para verificar: `npm run test`, `npm run typecheck`, `npm run build`.
 
-La ruta `/` muestra la landing pública de Minori. Desde ella se puede entrar a la demo en `/login`; el resumen autenticado de demostración está en `/resumen`. Los términos y la política de privacidad siguen siendo públicos y provisionales; las rutas `/terminos` y `/privacidad` muestran los borradores v0.2 (18-12-2026) con índice y descarga del mismo Markdown fuente. No representan condiciones vigentes ni habilitan el registro real.
+La ruta `/` muestra la landing pública. Crea una cuenta local ficticia en `/registro`, entra en `/login` y accede al resumen en `/resumen`. Los borradores de términos y privacidad v0.3 siguen siendo públicos, no vigentes y descargables.
 
-El acceso usa dos perfiles ficticios y una sesión de demostración por pestaña. No es autenticación real; no ingrese contraseñas, datos bancarios o financieros reales. Todavía no existe API, conexión Okaname ni persistencia en servidor.
+El registro exige alias, correo inventado, una contraseña exclusiva de prueba (mínimo 12 caracteres), confirmación, declaración de mayoría de edad y aceptación informada de la prueba y de los borradores. Se conserva exclusivamente el hash PBKDF2-SHA256 con salt aleatoria, no la clave original. Las cuentas y los registros financieros quedan en localStorage, separados por ID; la sesión se mantiene por pestaña durante ocho horas. Cada alta empieza con Efectivo de $0 CLP y sin otros datos. No se importan las sesiones o datos del demo previo.
+
+Esta prueba no es autenticación segura ni persistencia en servidor: no ingresar datos reales ni contraseñas reutilizadas. El almacenamiento puede ser inspeccionado/modificado y se pierde al borrar los datos del sitio. No hay recuperación remota ni sincronización, API, pagos ni Okaname. Utilizar HTTPS o localhost. En Configuración es posible editar el alias, exportar, vaciar registros y eliminar la cuenta local.
 
 ## Estructura
 
-- `frontend/`: React + TypeScript + Vite, modelos y servicios de datos ficticios.
+- `frontend/`: React + TypeScript + Vite, modelos y repositorios locales de prueba; fixtures solo en tests.
 - `api/`: lugar reservado para ASP.NET Core 10 y la persistencia futura.
 - `docs/`: decisiones y reglas del producto.
 

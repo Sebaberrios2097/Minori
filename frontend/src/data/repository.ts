@@ -2,20 +2,10 @@ import type { DemoData, FinancialProduct, Transaction } from '../domain/models';
 import { migrateRootAssignments, validateCategoryAssignments } from '../domain/categories.ts';
 import { validateCommitmentSchedule } from '../domain/commitments.ts';
 import { buildMovementEdit, movementSources, type MovementEdit } from '../domain/movements.ts';
-import { seedDemoData } from './fixtures.ts';
 
-/** Replace this adapter with HTTP; components must never call Okaname or storage directly. */
-const key = (id: string) => `minori:demo:data:v1:${id}`;
-
-/** Add missing illustrative child categories to old demo sessions, without reclassifying user data. */
-function restoreDemoSubcategories(data: DemoData, userId: string): DemoData {
-  const defaults = seedDemoData(userId).categories.filter(c => c.parentId);
-  const missing = defaults.flatMap(c => {
-    const parent = data.categories.find(p => p.id === c.parentId && !p.parentId);
-    if (!parent || data.categories.some(p => p.id === c.id || (p.parentId === c.parentId && p.name.toLocaleLowerCase('es-CL') === c.name.toLocaleLowerCase('es-CL')))) return [];
-    return [{...c, uses: parent.uses}];
-  });
-  return missing.length ? {...data, categories:[...data.categories,...missing]} : data;
+/** Separate namespace: never import or migrate old demo profiles. */
+export function emptyFinancialData(userId: string): DemoData {
+  return ensureDefaultCash({ products: [], instruments: [], transactions: [], categories: [], commitments: [] }, userId);
 }
 
 /** Provision the base cash wallet, including migration of older demo profiles. */
@@ -47,13 +37,20 @@ export function ensureDefaultCash(data: DemoData, userId: string): DemoData {
   return { ...data, products: [...data.products, cash] };
 }
 
-export const demoRepository = {
+export function createFinancialRepository(storage: () => Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>, initial = emptyFinancialData, namespace = 'minori:local:finance:v1:') {
+  const key = (id: string) => namespace + id;
+  const repository = {
   load(userId: string): DemoData {
-    try { const data = sessionStorage.getItem(key(userId)); if (data) return ensureDefaultCash(migrateRootAssignments(restoreDemoSubcategories(JSON.parse(data) as DemoData, userId)), userId); } catch { /* private browsing */ }
-    return ensureDefaultCash(seedDemoData(userId), userId);
+    const raw = storage().getItem(key(userId));
+    if (raw === null) return initial(userId);
+    const parsed = JSON.parse(raw) as DemoData;
+    if (!parsed || !['products', 'instruments', 'transactions', 'categories', 'commitments'].every(field => Array.isArray(parsed[field as keyof DemoData]))) {
+      throw new Error('No se pudieron leer los datos locales. No se han reemplazado.');
+    }
+    return ensureDefaultCash(migrateRootAssignments(parsed), userId);
   },
   save(userId: string, data: DemoData, previousData?: DemoData): DemoData {
-    const previous = ensureDefaultCash(previousData ?? demoRepository.load(userId), userId);
+    const previous = ensureDefaultCash(previousData ?? repository.load(userId), userId);
     const base = previous.products.find(p => p.type === 'cash' && p.systemManaged);
     if (base && !data.products.some(p => p.id === base.id && p.type === 'cash' && p.active && p.systemManaged)) {
       throw new Error('El efectivo base no puede eliminarse, desactivarse ni cambiar de tipo.');
@@ -79,11 +76,20 @@ export const demoRepository = {
       }
     }
     const normalized = ensureDefaultCash(data, userId);
-    try { sessionStorage.setItem(key(userId), JSON.stringify(normalized)); } catch { /* remains in memory */ }
+    storage().setItem(key(userId), JSON.stringify(normalized));
     return normalized;
   },
-  reset(userId: string) { try { sessionStorage.removeItem(key(userId)); } catch { /* private browsing */ } return ensureDefaultCash(seedDemoData(userId), userId); },
-};
+  reset(userId: string): DemoData {
+    const data = initial(userId);
+    storage().setItem(key(userId), JSON.stringify(data));
+    return data;
+  },
+  remove(userId: string) { storage().removeItem(key(userId)); },
+  };
+  return repository;
+}
+
+export const localRepository = createFinancialRepository(() => localStorage);
 
 export function applyTransactions(data: DemoData, transactions: Transaction[]): DemoData {
   if (transactions.some(t => !Number.isSafeInteger(t.amount.minor) || t.amount.minor === 0)) throw new Error('El monto debe ser un entero válido y mayor que cero.');
@@ -129,11 +135,11 @@ function updateProduct(product: FinancialProduct, transaction: Transaction) {
     const balance = product.creditBalances.find(b => b.currency === amount.currency);
     if (!balance) throw new Error('El producto no posee cupo en esta moneda.');
     const used = balance.usedMinor - amount.minor;
-    if (!Number.isSafeInteger(used) || used < 0 || used > balance.limitMinor) throw new Error('La operación supera los límites del cupo de demostración.');
+    if (!Number.isSafeInteger(used) || used < 0 || used > balance.limitMinor) throw new Error('La operación supera los límites del cupo.');
     balance.usedMinor = used; balance.availableMinor = balance.limitMinor - used;
   } else {
     if (!product.availableBalance || product.availableBalance.currency !== amount.currency) throw new Error('La moneda debe coincidir con la cuenta.');
     product.availableBalance = { ...product.availableBalance, minor: product.availableBalance.minor + amount.minor };
-    if (!Number.isSafeInteger(product.availableBalance.minor) || product.availableBalance.minor < 0) throw new Error('No hay saldo disponible para este movimiento de prueba.');
+    if (!Number.isSafeInteger(product.availableBalance.minor) || product.availableBalance.minor < 0) throw new Error('No hay saldo disponible para este movimiento.');
   }
 }

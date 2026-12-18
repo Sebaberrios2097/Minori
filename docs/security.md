@@ -2,7 +2,9 @@
 
 ## Prototipo actual
 
-Dos perfiles ficticios con clave pública `minori-demo` deliberadamente no secreta. Inicio/cierre de sesión, expiración local a ocho horas y ruta de aplicación que requiere seleccionar un perfil. Estado y datos ficticios independientes por id en `sessionStorage`; el proveedor se recrea al cambiar usuario. Esto sirve para probar el diseño y **no es control de acceso seguro**: los datos de demostración son públicos en el código y el participante puede modificar el almacenamiento local. No introducir datos reales, no publicar como servicio productivo, no almacenar contraseñas ingresadas. Tema compartido por dispositivo en `localStorage`.
+Registro local de cuentas ficticias, sin usuarios precargados. Los datos de cuenta y finanzas se guardan en localStorage por ID; la sesión por pestaña en sessionStorage caduca a las ocho horas. PBKDF2-SHA256 de Web Crypto, 600.000 iteraciones y salt individual aleatoria para la clave de prueba, sin texto plano. Requiere HTTPS o localhost. No enviar credenciales a ningún servidor.
+
+**No es autenticación ni autorización segura.** Cualquiera con acceso a almacenamiento, DevTools o scripts del origen puede leer, modificar o borrar los registros o simular una sesión. Los datos financieros no se cifran. No hay recuperación, protección robusta ante fuerza bruta, sincronización ni transacciones entre claves o pestañas. Usar exclusivamente datos inventados y contraseñas no reutilizadas; no habilitar uso real. El nuevo namespace no importa los datos de demostración anteriores. La eliminación local no acredita borrado de copias del navegador o archivos exportados.
 
 ## API requerida para producción
 

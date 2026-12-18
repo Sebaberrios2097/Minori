@@ -26,6 +26,12 @@
 - [ ] Revisar alcance y permisos de compromisos compartidos mediante invitación antes de construir o habilitar funcionalidad; adjuntos y Okaname quedan fuera del lanzamiento inicial.
 - [ ] No habilitar beta con datos reales hasta completar comprobación de privacidad, autenticación, autorización, infraestructura y seguridad. No presentar el levantamiento como acreditación de cumplimiento.
 
+## Prueba de persistencia local
+
+- [x] Cuentas ficticias creadas desde cero, declaración 18+, aceptación de borradores v0.3 y sesión local.
+- [x] Finanzas persistentes en localStorage, perfil vacío (efectivo base de $0), separación funcional por ID, exportación, reset y eliminación local.
+- [ ] Autenticación segura, recuperación, sincronización, protección de finanzas y verificación de derechos reales: bloqueo de publicación con datos reales.
+
 ## API y dominio completo (pendiente)
 
 - Autenticación y autorización real multiusuario, PostgreSQL para cuentas/sincronización opcional, repositorio local, transacciones, migraciones, pruebas de aislamiento y de sincronización, contratos OpenAPI.

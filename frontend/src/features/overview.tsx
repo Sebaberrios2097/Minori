@@ -2,17 +2,17 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowDownLeft, ArrowRight, ArrowUpRight, CalendarClock, Eye, EyeOff, HandCoins, Plus, Wallet } from 'lucide-react';
 import { useData, useSession } from '../app/providers';
-import { categorySpending, clp, commitmentItemsForMonth, currentAvailable, dateLabel, DEMO_MONTH, isSupportedProduct, monthLabel, productPath, summarizeMonth } from '../domain/finance';
+import { categorySpending, clp, commitmentItemsForMonth, currentAvailable, dateLabel, currentMonth, isSupportedProduct, monthLabel, productPath, summarizeMonth } from '../domain/finance';
 import { Empty, Metric, MonthPicker, ProductCard, SectionTitle, TransactionList } from '../components/ui';
 import { MovementForm } from './forms';
 import { ExpenseBreakdown } from '../components/expense-breakdown';
 
 export function Overview() {
-  const { user } = useSession(); const { data } = useData(); const navigate = useNavigate(); const [month, setMonth] = useState(DEMO_MONTH); const [hidden, setHidden] = useState(false); const [newMovement, setNewMovement] = useState(false);
+  const { user } = useSession(); const { data } = useData(); const navigate = useNavigate(); const [month, setMonth] = useState(currentMonth); const [hidden, setHidden] = useState(false); const [newMovement, setNewMovement] = useState(false);
   const summary = summarizeMonth(data, month), available = currentAvailable(data), spending = summary.spent;
   const breakdown = categorySpending(data.categories, data.transactions, month).filter(c => c.amount > 0);
   const due = data.commitments.flatMap(c => commitmentItemsForMonth(c.dueItems, month).filter(i => i.paidMinor < i.amountMinor).map(i => ({ ...i, name: c.name, direction: c.direction }))).sort((a, b) => a.date.localeCompare(b.date));
-  return <><div className="page-heading"><div><p className="eyebrow">Tu resumen financiero</p><h1>Hola, {user?.name.split(' ')[0]}<span className="accent-dot">.</span></h1><p>Conoce tus gastos y compromisos de un vistazo.</p></div><div className="heading-actions"><MonthPicker month={month} onChange={setMonth}/><button className="button primary" onClick={() => setNewMovement(true)}><Plus size={19}/> Movimiento</button></div></div>
+  return <><div className="page-heading"><div><p className="eyebrow">Tu resumen financiero</p><h1>Hola, {user?.name}<span className="accent-dot">.</span></h1><p>Conoce tus gastos y compromisos de un vistazo.</p></div><div className="heading-actions"><MonthPicker month={month} onChange={setMonth}/><button className="button primary" onClick={() => setNewMovement(true)}><Plus size={19}/> Movimiento</button></div></div>
     <div className="dashboard-grid"><section className="balance-hero"><div className="hero-top"><span><Wallet size={18} strokeWidth={1.75}/> Disponible en CLP</span><button className="hero-visibility" onClick={() => setHidden(v => !v)} aria-label={hidden ? 'Mostrar saldo' : 'Ocultar saldo'}>{hidden ? <EyeOff size={20}/> : <Eye size={20}/>}</button></div><div className="hero-number">{hidden ? '•••••••' : clp(available)}</div><p>Saldo actual de tus cuentas y efectivo</p><div className="hero-bottom"><Link to="/cuentas">Ver mis cuentas <ArrowRight size={16}/></Link><span className="hero-currency">CLP</span></div><div className="hero-decoration" aria-hidden="true"><i/><i/><i/></div></section>
       <Metric label="Ingresos del mes" amount={summary.earned} icon={ArrowDownLeft} tone="income" detail={`${summary.income.length} movimientos de ingreso`}/><Metric label="Gastos del mes" amount={summary.spent} icon={ArrowUpRight} tone="expense" detail={`${summary.expenses.length} movimientos de gasto`}/>
 

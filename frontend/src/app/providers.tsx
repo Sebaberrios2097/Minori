@@ -2,8 +2,8 @@ import { createContext, useContext, useEffect, useRef, useState, type PropsWithC
 import { flushSync } from 'react-dom';
 import type { MovementDraft } from '../domain/movements';
 import type { DemoData, Session, UserProfile } from '../domain/models';
-import { DEMO_PASSWORD, DEMO_USERS } from '../data/fixtures';
-import { demoRepository } from '../data/repository';
+import { authenticateLocal, changeLocalAlias, clearLocalSession, readLocalSession, registerLocal, startLocalSession, type Registration } from '../data/local-accounts';
+import { localRepository } from '../data/repository';
 import { getThemeReveal } from './theme-transition';
 
 type Theme = 'light' | 'dark';
@@ -81,29 +81,64 @@ export function ThemeProvider({ children }: PropsWithChildren) {
   return <ThemeContext.Provider value={{ theme, toggle }}>{children}</ThemeContext.Provider>;
 }
 export const useTheme = () => { const context = useContext(ThemeContext); if (!context) throw new Error('ThemeProvider requerido'); return context; };
-const sessionKey = 'minori:demo:session:v1';
-function readSession(): Session | null { try { const raw = sessionStorage.getItem(sessionKey); if (raw) { const s = JSON.parse(raw) as Session; if (s.expiresAt > Date.now() && DEMO_USERS.some(u => u.id === s.userId)) return s; } } catch { /* unavailable */ } return null; }
-const SessionContext = createContext<{ user: UserProfile | null; signIn: (email: string, password: string) => boolean; signOut: () => void } | null>(null);
+type SessionState = { session: Session; user: UserProfile };
+const SessionContext = createContext<{ user: UserProfile | null; signIn: (email: string, password: string) => Promise<boolean>; register: (input: Registration) => Promise<void>; changeAlias: (alias: string) => void; signOut: () => void } | null>(null);
 export function SessionProvider({ children }: PropsWithChildren) {
-  const [session, setSession] = useState<Session | null>(readSession);
-  const user = DEMO_USERS.find(u => u.id === session?.userId) ?? null;
-  const signOut = () => { setSession(null); try { sessionStorage.removeItem(sessionKey); } catch { /* unavailable */ } };
-  useEffect(() => { if (!session) return; const timer = setTimeout(signOut, Math.max(0, session.expiresAt - Date.now())); return () => clearTimeout(timer); }, [session]);
-  const signIn = (email: string, password: string) => {
-    const resolved = DEMO_USERS.find(u => u.email.toLowerCase() === email.trim().toLowerCase());
-    if (!resolved || password !== DEMO_PASSWORD) return false;
-    const s = { userId: resolved.id, expiresAt: Date.now() + 8 * 60 * 60 * 1000 };
-    try { sessionStorage.setItem(sessionKey, JSON.stringify(s)); } catch { /* session in memory */ }
-    setSession(s); return true;
+  const [state, setState] = useState<SessionState | null>(readLocalSession);
+  const signOut = () => { clearLocalSession(); setState(null); };
+  useEffect(() => {
+    if (!state) return;
+    const timer = setTimeout(signOut, Math.max(0, state.session.expiresAt - Date.now()));
+    const check = () => { if (!readLocalSession()) signOut(); };
+    window.addEventListener('storage', check);
+    window.addEventListener('focus', check);
+    return () => { clearTimeout(timer); window.removeEventListener('storage', check); window.removeEventListener('focus', check); };
+  }, [state]);
+  const enter = (user: UserProfile) => { const session = startLocalSession(user); setState({ session, user }); };
+  const signIn = async (email: string, password: string) => {
+    const user = await authenticateLocal(email, password);
+    if (!user) return false;
+    enter(user);
+    return true;
   };
-  return <SessionContext.Provider value={{ user, signIn, signOut }}>{children}</SessionContext.Provider>;
+  const register = async (input: Registration) => { const user = await registerLocal(input); enter(user); };
+  const changeAlias = (alias: string) => {
+    if (!state) throw new Error('Inicia sesión para editar el alias.');
+    setState({ ...state, user: changeLocalAlias(state.user.id, alias) });
+  };
+  return <SessionContext.Provider value={{ user: state?.user ?? null, signIn, register, changeAlias, signOut }}>{children}</SessionContext.Provider>;
 }
 export const useSession = () => { const context = useContext(SessionContext); if (!context) throw new Error('SessionProvider requerido'); return context; };
 const DataContext = createContext<{ data: DemoData; update: (updater: (data: DemoData) => DemoData) => void; reset: () => void; movementDraft: MovementDraft | null; setMovementDraft: (draft: MovementDraft | null) => void } | null>(null);
 export function DataProvider({ userId, children }: PropsWithChildren<{ userId: string }>) {
-  const [data, setData] = useState(() => demoRepository.load(userId));
+  const [initial] = useState(() => { try { return { data: localRepository.load(userId), error: '' }; } catch { return { data: null, error: 'No se pudieron leer los datos de esta cuenta. No se han reemplazado.' }; } });
+  const [data, setData] = useState(initial.data);
+  const [storageError, setStorageError] = useState('');
+  const { signOut } = useSession();
   const [movementDraft, setMovementDraft] = useState<MovementDraft | null>(null);
-  const update = (updater: (data: DemoData) => DemoData) => { const next = demoRepository.save(userId, updater(data), data); setData(next); };
-  return <DataContext.Provider value={{ data, update, movementDraft, setMovementDraft, reset: () => { setMovementDraft(null); setData(demoRepository.reset(userId)); } }}>{children}</DataContext.Provider>;
+  if (!data) return <main className="legal-page"><section className="panel settings-panel"><h1>Error de almacenamiento local</h1><p role="alert">{initial.error}</p><button className="button secondary" onClick={signOut}>Cerrar sesión</button></section></main>;
+  const update = (updater: (data: DemoData) => DemoData) => {
+    setStorageError('');
+    try {
+      // Avoid recreating data after account deletion and overwriting a newer snapshot
+      // observed in another tab. This is not transactional cross-tab synchronization.
+      if (readLocalSession()?.user.id !== userId) { signOut(); throw new Error('Tu sesión terminó.'); }
+      const latest = localRepository.load(userId);
+      if (JSON.stringify(latest) !== JSON.stringify(data)) {
+        setData(latest);
+        throw new Error('Los registros cambiaron en otra pestaña. Revisa los datos e inténtalo nuevamente.');
+      }
+      const next = localRepository.save(userId, updater(data), data);
+      setData(next);
+    } catch (error) {
+      const message = error instanceof DOMException ? 'No se pudo guardar en el navegador. Revisa el espacio y los permisos de almacenamiento.' : error instanceof Error ? error.message : 'No se pudo guardar el cambio.';
+      setStorageError(message);
+      throw new Error(message);
+    }
+  };
+  return <DataContext.Provider value={{ data, update, movementDraft, setMovementDraft, reset: () => { if (readLocalSession()?.user.id !== userId) { signOut(); throw new Error('Tu sesión terminó.'); } setData(localRepository.reset(userId)); setMovementDraft(null); setStorageError(''); } }}>
+    {storageError && <div className="local-storage-notice form-error" role="alert">{storageError} <button className="button secondary" onClick={() => setStorageError('')}>Cerrar aviso</button></div>}
+    {children}
+  </DataContext.Provider>;
 }
 export const useData = () => { const context = useContext(DataContext); if (!context) throw new Error('DataProvider requerido'); return context; };

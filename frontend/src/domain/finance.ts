@@ -10,8 +10,11 @@ export const signedMoney = (money: Money) => `${money.minor < 0 ? '−' : '+'}${
 export const dateLabel = (date: string) => new Intl.DateTimeFormat('es-CL', { day: 'numeric', month: 'short' }).format(new Date(`${date}T12:00:00`));
 export const monthLabel = (month: string) => new Intl.DateTimeFormat('es-CL', { month: 'long', year: 'numeric' }).format(new Date(`${month}-01T12:00:00`));
 export const addMonths = (month: string, count: number): string => { const [y, m] = month.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 + count, 1)); return d.toISOString().slice(0, 7); };
-export const DEMO_MONTH = '2026-12';
-export const moneyDate = (month = DEMO_MONTH) => `${month}-17`;
+
+export function moneyDate(date = new Date()): string {
+  return [date.getFullYear(), String(date.getMonth()+1).padStart(2,'0'), String(date.getDate()).padStart(2,'0')].join('-');
+}
+export const currentMonth = () => moneyDate().slice(0, 7);
 export const spendable = (product: FinancialProduct) => product.active && (product.type === 'depositary' || product.type === 'cash');
 export const isInternalTransfer = (transaction: Transaction) => transaction.kind === 'transfer' || transaction.kind === 'card-payment';
 export const currentAvailable = (data: DemoData) => data.products.filter(spendable).reduce((sum, p) => sum + (p.availableBalance?.currency === 'CLP' ? p.availableBalance.minor : 0), 0);

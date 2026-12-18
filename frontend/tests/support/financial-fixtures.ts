@@ -1,5 +1,5 @@
-import type { Commitment, DemoData, FinancialProduct, Transaction, UserProfile } from '../domain/models';
-import { DEMO_MONTH } from '../domain/finance.ts';
+import type { Commitment, DemoData, FinancialProduct, Transaction, UserProfile } from '../../src/domain/models';
+const DEMO_MONTH = '2026-12';
 
 export const DEMO_USERS: UserProfile[] = [
   { id: 'demo-alex', name: 'Alex Rivera', email: 'alex@example.com', initials: 'AR' },

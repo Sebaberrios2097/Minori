@@ -1,6 +1,6 @@
 # Términos y condiciones de Minori
 
-Borrador v0.2 · 18-12-2026 · No vigente. Estos términos se proponen para el futuro servicio real de Minori. Deberán completarse, ajustarse al funcionamiento efectivo y revisarse jurídicamente antes de celebrar contratos o aceptar datos reales. Actualmente solo existe una demostración con información ficticia; no hay suscripciones, pagos, registro real ni integración bancaria activos.
+Borrador v0.3 · 18-12-2026 · No vigente. Estos términos se proponen para el futuro servicio real de Minori. Deberán completarse, ajustarse al funcionamiento efectivo y revisarse jurídicamente antes de celebrar contratos o aceptar datos reales. Actualmente solo existe una prueba con cuentas y registros ficticios locales; no hay suscripciones, pagos, registro real ni integración bancaria activos.
 
 ## 1. Identificación del proveedor
 
@@ -70,7 +70,7 @@ Los datos introducidos por usuarios no pasan a ser propiedad comercial de Minori
 
 El servicio podrá requerir mantenimiento, correcciones, actualizaciones de seguridad o cambios razonables. Se informará con antelación cuando sea viable y especialmente si afectan condiciones contratadas o funcionalidades relevantes. No se promete disponibilidad ininterrumpida ni ausencia total de errores; se tomarán medidas proporcionadas para restablecer el servicio y mitigar consecuencias.
 
-Las versiones beta podrán tener limitaciones expresamente señaladas. Esto no elimina los deberes legales de seguridad, protección de datos y atención de derechos. La demostración actual no es un servicio comercial: utiliza únicamente perfiles ficticios, no conserva cuentas reales y no debe usarse para gestionar información verdadera.
+Las versiones beta podrán tener limitaciones expresamente señaladas. Esto no elimina los deberes legales de seguridad, protección de datos y atención de derechos. La demostración actual no es un servicio comercial: permite crear cuentas ficticias en el navegador, no conserva cuentas reales en servidor y no debe usarse para gestionar información verdadera. La prueba no proporciona recuperación remota ni aislamiento seguro frente a personas con acceso al navegador.
 
 ## 12. Responsabilidades
 
@@ -96,4 +96,4 @@ El proveedor previsto opera desde Chile. Los términos se revisarán de acuerdo 
 
 El responsable previsto es Sebastián Alexander Berríos González. El correo de contacto provisional autorizado para este borrador es berrios.sebastian2001@gmail.com. El canal de soporte definitivo, identificación contractual, condiciones comerciales, territorios habilitados y fecha efectiva de vigencia deberán completarse antes de ofrecer el servicio real.
 
-En el prototipo se deben utilizar únicamente perfiles de demostración e información inventada. No introduzcas claves auténticas, datos personales reales ni datos financieros verdaderos. Este documento no es un contrato vigente ni una certificación de cumplimiento; la futura aceptación contractual y los consentimientos reales no están habilitados.
+En el prototipo se deben utilizar únicamente cuentas locales de prueba e información inventada. No introduzcas claves auténticas, datos personales reales ni datos financieros verdaderos. Este documento no es un contrato vigente ni una certificación de cumplimiento; las confirmaciones locales sirven exclusivamente para probar el flujo y no constituyen aceptación contractual de producción; los consentimientos reales no están habilitados.

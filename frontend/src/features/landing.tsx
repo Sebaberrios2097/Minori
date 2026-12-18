@@ -140,12 +140,12 @@ function LandingFooter({ destination, loggedIn }: { destination: string; loggedI
         <p>Una semilla no da frutos de un día para otro. Requiere cuidado, paciencia y constancia. Lo mismo ocurre con nuestras finanzas. Cada gasto, cada ahorro y cada compromiso que cumplimos forman parte de lo que estamos construyendo para el futuro.</p>
       </div>
       <div className="landing-footer-links" data-landing-reveal="">
-        <nav aria-label="Explorar Minori"><h3>Explorar</h3><a href="#funcionalidades">Funcionalidades</a><a href="#demo">Demostración</a><Link to={destination}>{loggedIn ? 'Ir a mi resumen' : 'Iniciar sesión'}</Link></nav>
+        <nav aria-label="Explorar Minori"><h3>Explorar</h3><a href="#funcionalidades">Funcionalidades</a><a href="#demo">Demostración</a><Link to={destination}>{loggedIn ? 'Ir a mi resumen' : 'Crear cuenta de prueba'}</Link></nav>
         <nav aria-label="Información legal"><h3>Información</h3><Link to="/terminos" state={{ from: 'landing' }}>Términos de uso</Link><Link to="/privacidad" state={{ from: 'landing' }}>Aviso de privacidad</Link></nav>
         <span className="landing-footer-kanji" lang="ja" aria-hidden="true">実り</span>
       </div>
     </div>
-    <div className="landing-container landing-footer-bottom"><span>© {new Date().getFullYear()} Minori · Finanzas personales</span><span>Versión de demostración · Datos ficticios</span></div>
+    <div className="landing-container landing-footer-bottom"><span>© {new Date().getFullYear()} Minori · Finanzas personales</span><span>Prueba de persistencia local · Solo datos ficticios</span></div>
   </footer>;
 }
 
@@ -155,15 +155,15 @@ export function Landing() {
   useEffect(() => {
     if (landingRef.current) return observeLandingReveals(landingRef.current);
   }, []);
-  const destination = user ? '/resumen' : '/login';
-  const action = user ? 'Ir a mi resumen' : 'Probar Minori';
+  const destination = user ? '/resumen' : '/registro';
+  const action = user ? 'Ir a mi resumen' : 'Crear cuenta de prueba';
   return <div className="landing" ref={landingRef}>
     <a className="skip-link" href="#landing-content">Saltar al contenido</a>
     <header className="landing-header">
       <div className="landing-container landing-nav">
         <Link to="/" className="landing-brand-link" aria-label="Minori, inicio"><Brand small/><span className="landing-nav-kanji" lang="ja">実り</span></Link>
         <nav className="landing-nav-links" aria-label="Navegación del sitio"><a href="#funcionalidades">Funcionalidades</a><a href="#demo">Demo</a><a href="#sobre-minori">Sobre Minori</a></nav>
-        <div className="landing-nav-actions"><ThemeButton/><Link className="button primary" to={destination}>{user ? 'Mi resumen' : 'Iniciar sesión'}<ArrowRight size={16} aria-hidden="true"/></Link></div>
+        <div className="landing-nav-actions"><ThemeButton/><Link className="button primary" to={user ? '/resumen' : '/login'}>{user ? 'Mi resumen' : 'Iniciar sesión'}<ArrowRight size={16} aria-hidden="true"/></Link></div>
       </div>
     </header>
     <main id="landing-content" tabIndex={-1}>
@@ -180,14 +180,14 @@ export function Landing() {
       <section className="landing-container landing-features" id="funcionalidades" aria-labelledby="landing-features-title">
         <div className="landing-section-heading" data-landing-reveal=""><h2 id="landing-features-title">Más claridad en cada etapa<span className="accent-dot">.</span></h2><p>Descubre las funcionalidades actuales con ejemplos de datos ficticios.</p></div>
         <FeatureCards/>
-        <article className="panel landing-benefits" data-landing-reveal=""><span className="landing-feature-icon"><Tag size={24} aria-hidden="true"/></span><div><h3>Beneficios de tus tarjetas</h3><p>Explora el catálogo de beneficios de ejemplo y filtra por día y compatibilidad con tus productos. Las ofertas de esta demo no están verificadas.</p></div></article>
+        <article className="panel landing-benefits" data-landing-reveal=""><span className="landing-feature-icon"><Tag size={24} aria-hidden="true"/></span><div><h3>Beneficios de tus tarjetas</h3><p>Consulta promociones compatibles con tus productos cuando se incorpore una fuente verificada. No hay ofertas activas en esta prueba.</p></div></article>
       </section>
       <section className="landing-container landing-demo" id="demo" aria-labelledby="landing-demo-title">
         <div className="landing-demo-panel" data-landing-reveal="">
-          <div><h2 id="landing-demo-title">Empieza por conocer tus finanzas.</h2><p>La demostración de Minori está disponible para que explores la experiencia antes de incorporar cuentas reales.</p><Link className="button landing-demo-button" to={destination}>{action}<ArrowRight size={18} aria-hidden="true"/></Link></div>
+          <div><h2 id="landing-demo-title">Empieza por conocer tus finanzas.</h2><p>Crea tu cuenta local de prueba y comienza desde cero. Tus registros se conservarán en este navegador.</p><Link className="button landing-demo-button" to={destination}>{action}<ArrowRight size={18} aria-hidden="true"/></Link></div>
           <div className="landing-demo-details">
             <div><Smartphone size={23} aria-hidden="true"/><span><strong>En tu computador o teléfono</strong><small>Interfaz adaptable, con modo claro y oscuro.</small></span></div>
-            <div><ShieldCheck size={23} aria-hidden="true"/><span><strong>Perfiles de prueba</strong><small>Exporta o restablece tus datos ficticios desde Configuración. No ingreses información bancaria ni contraseñas reales.</small></span></div>
+            <div><ShieldCheck size={23} aria-hidden="true"/><span><strong>Cuentas locales de prueba</strong><small>Exporta, restablece o elimina los datos de tu cuenta desde Configuración. No ingreses información bancaria ni contraseñas reales.</small></span></div>
             <div><CalendarClock size={23} aria-hidden="true"/><span><strong>Minori sigue creciendo</strong><small>La conexión bancaria, la API y la persistencia en servidor aún están pendientes.</small></span></div>
           </div>
         </div>

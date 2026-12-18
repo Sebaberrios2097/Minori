@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { seedDemoData } from '../src/data/fixtures.ts';
+import { seedDemoData } from './support/financial-fixtures.ts';
 import { editTransaction } from '../src/data/repository.ts';
 import { movementAmountInput, movementEditContext, parseMovementMinor } from '../src/domain/movements.ts';
 

@@ -4,7 +4,7 @@ import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Plus, Search, X, ChevronRi
 import { useData } from '../app/providers';
 import { Empty, MonthPicker, SideDrawer } from '../components/ui';
 import { CategoryPill, PaymentProductFace, ProductGlyph, ProductCarousel } from '../components/movement-ui';
-import { clp, DEMO_MONTH, formatMoney, isInternalTransfer, monthLabel, productPath, signedMoney, summarizeMonth } from '../domain/finance';
+import { clp, currentMonth, formatMoney, isInternalTransfer, monthLabel, productPath, signedMoney, summarizeMonth } from '../domain/finance';
 import { categoryPathName } from '../domain/categories';
 import { groupMovementsByDate, isMovementProduct, movementAmountInput, movementEditContext, movementKindLabel, parseMovementMinor, type MovementDraft, type MovementEdit, type MovementKind } from '../domain/movements';
 import type { DemoData, Transaction } from '../domain/models';
@@ -105,7 +105,7 @@ function useWideMovementLayout(){
 }
 
 export function Movements(){
-  const {data}=useData();const [month,setMonth]=useState(DEMO_MONTH),[search,setSearch]=useState(''),[type,setType]=useState('all'),[adding,setAdding]=useState(false),[selectedId,setSelectedId]=useState('');
+  const {data}=useData();const [month,setMonth]=useState(currentMonth),[search,setSearch]=useState(''),[type,setType]=useState('all'),[adding,setAdding]=useState(false),[selectedId,setSelectedId]=useState('');
   const wide=useWideMovementLayout();const summary=summarizeMonth(data,month);
   const records=summary.transactions.filter(t=>{
     const product=data.products.find(p=>p.id===t.productId);

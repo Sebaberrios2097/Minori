@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowDownLeft, CalendarDays, Landmark, Plus, Star } from 'lucide-react';
 import { useData } from '../app/providers';
-import { addMonths, clp, commitmentItemsForMonth, dateLabel, DEMO_MONTH, formatMoney, financialProductSections, monthLabel, pendingCommitmentAmount, productPath, summarizeMonth, undatedCommitmentItems } from '../domain/finance';
+import { addMonths, clp, commitmentItemsForMonth, dateLabel, currentMonth, formatMoney, financialProductSections, monthLabel, pendingCommitmentAmount, productPath, summarizeMonth, undatedCommitmentItems } from '../domain/finance';
 import { Empty, SideDrawer, MonthPicker, ProductCard, SectionTitle } from '../components/ui';
 import { AccountForm, CommitmentForm } from './forms';
 import { defaultMovementProduct, movementSources, setDefaultMovementProduct } from '../domain/movements';
@@ -20,7 +20,7 @@ export function Accounts() {
   if (previousLink) return <Navigate to={productPath(previousLink)} replace/>;
   return <>
     <div className="page-heading"><div><h1>Cuentas y tarjetas<span className="accent-dot">.</span></h1><p>Administra tus productos sin mezclar dinero y cupo de crédito.</p></div><button className="button primary" onClick={() => setAdding(true)}><Plus size={19}/> Agregar producto</button></div>
-    <section className="panel account-preference"><span className="metric-icon brand"><Star size={19}/></span><div><h2>Producto predeterminado</h2><p>Se seleccionará al registrar un nuevo gasto.</p></div><label><select aria-label="Producto predeterminado para gastos" value={defaultMovementProduct(data,'expense')} onChange={e=>update(d=>setDefaultMovementProduct(d,e.target.value))}>{financialProductSections(movementSources(data,'expense')).map(group=><optgroup key={group.key} label={group.title}>{group.products.map(p=><option key={p.id} value={p.id}>{p.alias??p.name}{p.institutionName?' · '+p.institutionName:''}{p.last4?' · •••• '+p.last4:''}</option>)}</optgroup>)}</select></label></section>
+    <section className="panel account-preference"><span className="metric-icon brand"><Star size={19}/></span><div><h2>Producto predeterminado</h2><p>Se seleccionará al registrar un nuevo gasto.</p></div><label><select aria-label="Producto predeterminado para gastos" value={defaultMovementProduct(data,'expense')} onChange={e=>{try{update(d=>setDefaultMovementProduct(d,e.target.value));}catch{/* El proveedor muestra el aviso. */}}}>{financialProductSections(movementSources(data,'expense')).map(group=><optgroup key={group.key} label={group.title}>{group.products.map(p=><option key={p.id} value={p.id}>{p.alias??p.name}{p.institutionName?' · '+p.institutionName:''}{p.last4?' · •••• '+p.last4:''}</option>)}</optgroup>)}</select></label></section>
     {sections.map(s => <section className="account-group" key={s.key}><SectionTitle title={s.title} subtitle={s.subtitle}/><div className="products-grid">{s.products.length ? s.products.map(p => <ProductCard key={p.id} product={p} onClick={() => navigate(productPath(p.id))}/>) : <div className="panel"><Empty title={s.empty}/></div>}</div></section>)}
     {adding && <AccountForm onClose={() => setAdding(false)}/>}
   </>;
@@ -90,7 +90,7 @@ function CommitmentDetail({ commitment }: { commitment: Commitment }) {
 
 export function Commitments() {
   const { data } = useData();
-  const [month, setMonth] = useState(DEMO_MONTH);
+  const [month, setMonth] = useState(currentMonth);
   const [direction, setDirection] = useState<'all' | 'payable' | 'receivable'>('all');
   const [selected, setSelected] = useState('');
   const [adding, setAdding] = useState(false);
@@ -116,7 +116,7 @@ export function Commitments() {
   </>;
 }
 export function Projections() {
-  const { data } = useData(); const [month,setMonth] = useState(DEMO_MONTH); const [horizon,setHorizon] = useState(6);
+  const { data } = useData(); const [month,setMonth] = useState(currentMonth); const [horizon,setHorizon] = useState(6);
   const months = Array.from({length:horizon},(_,i)=>addMonths(month,i));
   const rows = months.map(m=>({month:m,...summarizeMonth(data,m)}));
   const max = Math.max(1,...rows.flatMap(r=>[r.payable,r.receivable]));

@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { seedDemoData } from '../src/data/fixtures.ts';
+import { seedDemoData } from './support/financial-fixtures.ts';
 import { categorySpending, expenseBreakdown, productActivity, groupFinancialProducts, financialProductSections, summarizeMonth, productPath } from '../src/domain/finance.ts';
 import { categoryChoiceGroups, categoryPathName, createCategoryDraft, saveCategory, migrateRootAssignments, validateCategoryAssignments, isAssignableCategory } from '../src/domain/categories.ts';
 import { benefitsForDate, addDays } from '../src/domain/benefits.ts';
 import { benefitsRepository } from '../src/data/benefits-repository.ts';
+import { benefitsFixture } from './support/benefits-fixture.ts';
 
 test('el directorio lateral separa tarjetas, depósitos, líneas y efectivo en ese orden', () => {
   const data = seedDemoData('demo-alex');
@@ -74,7 +75,8 @@ test('actividad por cuenta y moneda incluye flujo interno, sin convertirlo en in
 });
 
 test('beneficios compatibles se limitan a institución, tipo de producto activo y día', () => {
-  const catalog=benefitsRepository.list(); const alex=seedDemoData('demo-alex'); const sofia=seedDemoData('demo-sofia');
+  const catalog=benefitsFixture;
+  assert.deepEqual(benefitsRepository.list(), []); const alex=seedDemoData('demo-alex'); const sofia=seedDemoData('demo-sofia');
   const thursday=benefitsForDate(catalog,alex.products,'2026-12-17');
   assert.deepEqual(thursday.map(x=>x.benefit.id),['demo-coffee','demo-market','demo-home']);
   assert.deepEqual(benefitsForDate(catalog,sofia.products,'2026-12-17').map(x=>x.benefit.id),['demo-book']);

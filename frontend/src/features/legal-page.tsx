@@ -9,8 +9,8 @@ import privacyUrl from '../legal/privacy-policy.md?url';
 import termsUrl from '../legal/terms-of-use.md?url';
 
 const documents = {
-  privacy: { ...readDraft(privacySource), url: privacyUrl, filename: 'politica-privacidad-minori-v0.2.md' },
-  terms: { ...readDraft(termsSource), url: termsUrl, filename: 'terminos-condiciones-minori-v0.2.md' },
+  privacy: { ...readDraft(privacySource), url: privacyUrl, filename: 'politica-privacidad-minori-v0.3.md' },
+  terms: { ...readDraft(termsSource), url: termsUrl, filename: 'terminos-condiciones-minori-v0.3.md' },
 };
 
 function LegalBlock({ text }: { text: string }) {

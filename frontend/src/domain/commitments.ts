@@ -64,7 +64,7 @@ export function commitmentDates(schedule: CommitmentSchedule): string[] {
     const date = occurrenceDate(schedule.firstDate, schedule.frequency, index);
     if (end.kind === 'date' && (date === null || date > end.date)) break;
     if (date === null) throw new Error('El último vencimiento queda fuera del rango de fechas.');
-    if (result.length >= MAX_COMMITMENT_OCCURRENCES) throw new Error('El plan supera el máximo de ' + MAX_COMMITMENT_OCCURRENCES + ' vencimientos del demo.');
+    if (result.length >= MAX_COMMITMENT_OCCURRENCES) throw new Error('El plan supera el máximo de ' + MAX_COMMITMENT_OCCURRENCES + ' vencimientos.');
     result.push(date);
   }
   return result;

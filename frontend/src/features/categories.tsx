@@ -2,7 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { ChevronDown, ChevronRight, Pencil, Plus, Settings2 } from 'lucide-react';
 import { useData } from '../app/providers';
 import { Empty, SideDrawer, MonthPicker, SectionTitle } from '../components/ui';
-import { categorySpending, clp, DEMO_MONTH, expenseBreakdown, type ExpenseGrouping } from '../domain/finance';
+import { categorySpending, clp, currentMonth, expenseBreakdown, type ExpenseGrouping } from '../domain/finance';
 import { categoryUsageLabel, createCategoryDraft, saveCategory, isCategoryColor } from '../domain/categories';
 import { ExpenseGroupingControl } from '../components/expense-breakdown';
 import { CategoryIcon, CategoryIconPicker, categoryColor, categoryIconKey } from '../components/category-icons';
@@ -18,7 +18,7 @@ function CategoryMeter({ item, fraction, share = fraction, expanded, toggle, chi
   return toggle ? <button type="button" className="category-meter" aria-expanded={expanded} onClick={toggle}>{content}</button> : <div className={child?'category-meter category-meter-child':'category-meter'}>{content}</div>;
 }
 export function Categories() {
-  const { data, update } = useData(); const [month,setMonth] = useState(DEMO_MONTH);
+  const { data, update } = useData(); const [month,setMonth] = useState(currentMonth);
   const [manage,setManage] = useState(false); const [grouping,setGrouping] = useState<ExpenseGrouping>('classified'); const [expanded,setExpanded] = useState<string[]>([]);
   const [draft,setDraft] = useState<Category | null>(null); const [error,setError] = useState(''); const [createdRoot,setCreatedRoot] = useState<string | null>(null);
   const rows = categorySpending(data.categories,data.transactions,month);
