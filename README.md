@@ -8,10 +8,12 @@ Aplicación web de finanzas personales. Monorepositorio React/TypeScript, ASP.NE
 
 1. Subir el repositorio a GitHub.
 2. En Render, seleccionar **New → Blueprint**, conectar el repositorio y seleccionar la rama que contiene render.yaml.
-3. Revisar nombres, región y costos; aplicar el Blueprint. Se construye la imagen, se ejecuta dotnet /app/Minori.Api.dll --migrate y se inicia el servicio con ASPNETCORE_ENVIRONMENT=Production.
+3. Revisar nombres, región y costos; aplicar el Blueprint. Se construye la imagen, se ejecuta dotnet /app/Minori.Api.dll --migrate y se inicia el servicio con ASPNETCORE_ENVIRONMENT=Production. El CMD de la imagen también comprueba y aplica las migraciones pendientes antes de escuchar tráfico HTTP.
 4. Comprobar que /api/v1/health responde 200, abrir la URL HTTPS asignada y verificar registro, inicio de sesión, movimientos, aislamiento, exportación, cierre y eliminación. Utilizar datos sintéticos en la verificación y eliminar las cuentas creadas.
 
 No se necesita un Static Site independiente, disco persistente del Web Service ni publicar un puerto PostgreSQL. El servicio no importa automáticamente datos del navegador ni de la base local. Consultar [operación y controles](docs/deployment.md).
+
+Para un Web Service Docker creado manualmente, dejar **Docker Command vacío** (usar el CMD de la imagen) y configurar DATABASE_URL con la URL interna de Render PostgreSQL, ASPNETCORE_ENVIRONMENT=Production, PORT=8080 y Minori__RenderProxy=true. No es necesario un Pre-Deploy Command manual: el arranque integrado realiza las migraciones. El log indica comienzo del proceso, comprobación de conexión, migración y arranque HTTP por separado; no se abre el puerto si falla la inicialización de PostgreSQL.
 
 ## Docker local
 

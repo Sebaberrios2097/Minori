@@ -2,6 +2,8 @@
 
 ASP.NET Core 10, EF Core 10, PostgreSQL 18 y React/TypeScript. El servicio utiliza **exclusivamente la API para cuentas y finanzas**. Los datos de los antiguos perfiles locales no se importan automáticamente. Configuración de alojamiento en [Render](../docs/deployment.md).
 
+La imagen Docker inicia por defecto con `--migrate-and-run` (migraciones idempotentes y luego servidor). `--migrate` mantiene el modo de ejecución independiente sin HTTP. Compose utiliza ese modo en su servicio temporal y luego arranca HTTP sin duplicarlo. En Render manual se deja Docker Command vacío; la inicialización registra su avance y falla con código 1 si PostgreSQL no responde, las migraciones fallan o transcurre el límite de cancelación de 120 segundos.
+
 ## Inicio con Docker
 
 Desde la raíz de Minori, con Docker Desktop iniciado y PowerShell 7:

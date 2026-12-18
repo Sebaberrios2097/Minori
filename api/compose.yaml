@@ -30,6 +30,8 @@ services:
         condition: service_healthy
   app:
     <<: *minori
+    # The one-shot migrate service already initializes the local database.
+    command: ["dotnet", "Minori.Api.dll"]
     ports:
       - "127.0.0.1:5090:8080"
     depends_on:

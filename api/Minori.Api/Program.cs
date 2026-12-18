@@ -1,5 +1,6 @@
 using System.Threading.RateLimiting;
 using System.Net;
+using System.Diagnostics;
 using Npgsql;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Identity;
@@ -17,7 +18,16 @@ if (args.Contains("--healthcheck", StringComparer.Ordinal))
     catch (TaskCanceledException) { Environment.ExitCode = 1; }
     return;
 }
-var builder = WebApplication.CreateBuilder(args.Where(a => a != "--migrate").ToArray());
+var migrateOnly = args.Contains("--migrate", StringComparer.Ordinal);
+var migrateAndRun = args.Contains("--migrate-and-run", StringComparer.Ordinal);
+Console.WriteLine($"[Minori] Inicio del proceso. Modo: {(migrateOnly ? "migraciones" : migrateAndRun ? "migraciones y servidor" : "servidor")}.");
+if (migrateOnly && migrateAndRun)
+{
+    Console.Error.WriteLine("[Minori] Los modos --migrate y --migrate-and-run son excluyentes.");
+    Environment.ExitCode = 1;
+    return;
+}
+var builder = WebApplication.CreateBuilder(args.Where(a => a is not ("--migrate" or "--migrate-and-run")).ToArray());
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
 builder.Services.ConfigureHttpJsonOptions(options =>
@@ -45,11 +55,43 @@ builder.Services.AddRateLimiter(options =>
 });
 
 var app = builder.Build();
-if (args.Contains("--migrate", StringComparer.Ordinal))
+if (migrateOnly || migrateAndRun)
 {
-    await using var scope = app.Services.CreateAsyncScope();
-    await scope.ServiceProvider.GetRequiredService<MinoriDb>().Database.MigrateAsync();
-    return;
+    var stopwatch = Stopwatch.StartNew();
+    // Bound connection, schema initialization and migration lock waits. Do not
+    // start HTTP or advertise readiness if the database migration fails.
+    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(app.Lifetime.ApplicationStopping);
+    timeout.CancelAfter(TimeSpan.FromMinutes(2));
+    try
+    {
+        Console.WriteLine("[Minori] Comprobando configuración y conexión a PostgreSQL...");
+        // Resolve and validate explicitly, without printing the connection string.
+        _ = DatabaseConnection.Resolve(app.Configuration);
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<MinoriDb>();
+        await db.Database.OpenConnectionAsync(timeout.Token);
+        await db.Database.CloseConnectionAsync();
+        Console.WriteLine("[Minori] PostgreSQL conectado. Aplicando migraciones pendientes...");
+        await db.Database.MigrateAsync(timeout.Token);
+        Console.WriteLine($"[Minori] Migraciones completadas ({stopwatch.Elapsed.TotalSeconds:F1} s).");
+    }
+    catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+    {
+        Console.Error.WriteLine("[Minori] Migraciones canceladas o tiempo límite de 120 segundos agotado. El servidor no iniciará.");
+        Environment.ExitCode = 1;
+        return;
+    }
+    catch (Exception ex)
+    {
+        // SQLSTATE and exception types aid diagnosis without printing passwords,
+        // connection-string contents, PostgreSQL detail or financial records.
+        var cause = ex.GetBaseException();
+        var code = cause is PostgresException postgres ? $" SQLSTATE={postgres.SqlState}." : "";
+        Console.Error.WriteLine($"[Minori] Error de inicialización PostgreSQL ({ex.GetType().Name}/{cause.GetType().Name}).{code} Verifica DATABASE_URL o ConnectionStrings__Minori, región, credenciales, permisos y disponibilidad de la base.");
+        Environment.ExitCode = 1;
+        return;
+    }
+    if (migrateOnly) return;
 }
 app.UseExceptionHandler();
 // Render terminates and redirects HTTP at its public ingress. Never trust arbitrary
@@ -103,6 +145,7 @@ app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = contentTypes, O
 // Unknown API routes must not receive the SPA index.
 app.Map("/api/{**path}", () => Results.NotFound());
 app.MapFallbackToFile("index.html");
+Console.WriteLine("[Minori] Iniciando servidor HTTP...");
 app.Run();
 
 static string ClientKey(HttpContext context, bool renderProxy)
@@ -137,6 +180,8 @@ public static class DatabaseConnection
             Host = uri.Host, Port = uri.Port > 0 ? uri.Port : 5432,
             Database = database, Username = Uri.UnescapeDataString(credentials[0]),
             Password = Uri.UnescapeDataString(credentials[1]),
+            // Render's internal URL supplies username/password, not Kerberos.
+            GssEncryptionMode = GssEncryptionMode.Disable,
             SslMode = SslMode.Prefer, MaxPoolSize = 20, Timeout = 10, CommandTimeout = 30
         }.ConnectionString;
     }

@@ -15,6 +15,7 @@ var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<str
 }).Build();
 var connection = new NpgsqlConnectionStringBuilder(DatabaseConnection.Resolve(config));
 Check(connection.Host == "private-db" && connection.Database == "minori" && connection.Port == 5432 && connection.Password == "synthetic;@:" && connection.MaxPoolSize == 20, "Render URL translation");
+Check(connection.GssEncryptionMode == GssEncryptionMode.Disable && connection.SslMode == SslMode.Prefer, "Render password authentication without optional Kerberos library");
 config["DATABASE_URL"] = null;
 config["ConnectionStrings:Minori"] = "Host=localhost;Database=minori";
 Check(DatabaseConnection.Resolve(config) == "Host=localhost;Database=minori", "Compose connection");
