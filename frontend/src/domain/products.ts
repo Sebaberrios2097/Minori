@@ -1,4 +1,4 @@
-import type { AccountKind, CardPattern, CreditBalance, CreditStatementAmount, Currency, DemoData, FinancialProduct, ProductAppearance, ProductType } from './models';
+import type { AccountKind, CardPattern, CreditBalance, CreditStatementAmount, Currency, FinancialData, FinancialProduct, ProductAppearance, ProductType } from './models';
 import { currencyFactors } from './finance.ts';
 import { isCommitmentDate } from './commitments.ts';
 import { institutionByCode } from './institutions.ts';
@@ -117,7 +117,7 @@ export function setDraftInternational(draft:ProductDraft,enabled:boolean):Produc
 }
 const safeNonnegative=(value:number)=>Number.isSafeInteger(value)&&value>=0;
 /** Legacy snapshots stored the signed difference. Only normalize that known representation. */
-export function migrateCreditAvailability(data:DemoData):DemoData {
+export function migrateCreditAvailability(data:FinancialData):FinancialData {
   let changed=false;
   const products=data.products.map(p=>{
     if(!isCreditProduct(p))return p;
@@ -156,14 +156,14 @@ function validateCredit(product:FinancialProduct) {
     }
   }
 }
-export function validateProductLinks(data:DemoData) {
+export function validateProductLinks(data:FinancialData) {
   for(const product of data.products){
     if(!product.linkedDepositAccountId)continue;
     if(product.type!=='credit-line'||!data.products.some(p=>p.id===product.linkedDepositAccountId&&p.id!==product.id&&p.type==='depositary'&&p.active))throw new Error('La línea de crédito solo puede vincularse a una cuenta de depósito activa de este perfil.');
   }
 }
 
-export function validateProductChanges(data:DemoData,previous:DemoData) {
+export function validateProductChanges(data:FinancialData,previous:FinancialData) {
   validateProductLinks(data);
   if(new Set(data.products.map(p=>p.id)).size!==data.products.length)throw new Error('Identificadores de productos duplicados.');
   for(const p of data.products){
@@ -192,7 +192,7 @@ export function validateProductChanges(data:DemoData,previous:DemoData) {
   }
 }
 /** Edit the recorded balance/cup snapshot, not historical movements or inferred bank statements. */
-export function saveManualProduct(data:DemoData,draft:ProductDraft,id:string,editing:boolean):DemoData {
+export function saveManualProduct(data:FinancialData,draft:ProductDraft,id:string,editing:boolean):FinancialData {
   const existing=data.products.find(p=>p.id===id);
   if(editing?(!existing||!existing.active||existing.source!=='manual'):!!existing)throw new Error('El producto no está disponible para esta operación.');
   if(editing&&existing!.type!==draft.type)throw new Error('El tipo de producto no se puede cambiar.');

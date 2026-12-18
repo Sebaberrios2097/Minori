@@ -1,4 +1,4 @@
-import type { Currency, DemoData, Transaction } from './models.ts';
+import type { Currency, FinancialData, Transaction } from './models.ts';
 import { isCommitmentDate } from './commitments.ts';
 import type { CardCycleEstimate } from './card-projections.ts';
 
@@ -20,7 +20,7 @@ export function recordedFlow(transactions: Transaction[]) {
 }
 
 /** A Monday-first calendar of recorded activity, not an inferred bank balance. */
-export function monthlyCalendar(data: DemoData, month: string, currency: Currency) {
+export function monthlyCalendar(data: FinancialData, month: string, currency: Currency) {
   if (!isCommitmentDate(month + '-01')) throw new Error('Mes inválido.');
   const transactions = data.transactions.filter(t => t.amount.currency === currency && t.date.slice(0, 7) === month && isCommitmentDate(t.date));
   const first = new Date(month + '-01T00:00:00Z');
@@ -36,7 +36,7 @@ export function monthlyCalendar(data: DemoData, month: string, currency: Currenc
   return { ...recordedFlow(transactions), days, cells, byProduct };
 }
 
-export function undatedProjectionCandidates(data: DemoData) {
+export function undatedProjectionCandidates(data: FinancialData) {
   return data.commitments.filter(c => c.currency === 'CLP').flatMap(c => c.dueItems
     .filter(i => i.date === null && i.amountMinor > i.paidMinor)
     .map(i => ({ id: JSON.stringify([c.id, i.id]), name: c.name, direction: c.direction, minor: i.amountMinor - i.paidMinor })));
@@ -55,7 +55,7 @@ export function projectionScenarioAmount(pending: number, scenario: ProjectionSc
 }
 
 /** Scenarios are monthly view state only and never imply a specific day or a real payment. */
-export function forecastEntries(data: DemoData, cycles: CardCycleEstimate[], excluded: ReadonlySet<string>, scenarios: Readonly<Record<string, ProjectionScenario>>): ForecastEntry[] {
+export function forecastEntries(data: FinancialData, cycles: CardCycleEstimate[], excluded: ReadonlySet<string>, scenarios: Readonly<Record<string, ProjectionScenario>>): ForecastEntry[] {
   const dated = data.commitments.filter(c => c.currency === 'CLP').flatMap<ForecastEntry>(c => c.dueItems
     .filter(i => isCommitmentDate(i.date) && i.amountMinor > i.paidMinor)
     .map(i => ({ id: JSON.stringify([c.id, i.id]), name: c.name, date: i.date!, month: i.date!.slice(0, 7), kind: c.direction, minor: i.amountMinor - i.paidMinor })));

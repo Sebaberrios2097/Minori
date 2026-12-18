@@ -1,4 +1,4 @@
-import type { Category, CategoryUsage, CategoryUsageKind, DemoData } from './models';
+import type { Category, CategoryUsage, CategoryUsageKind, FinancialData } from './models';
 
 export const categoryUsageOptions = [
   { kind: 'expense', label: 'Gastos' },
@@ -53,7 +53,7 @@ export function isAssignableCategory(categories: Category[], id: string | undefi
   return !!(child && parent && child.uses === parent.uses && allowsCategoryUsage(parent.uses, usage));
 }
 
-export function validateCategoryAssignments(data: DemoData) {
+export function validateCategoryAssignments(data: FinancialData) {
   if (data.categories.some(c => !isCategoryUsage(c.uses))) throw new Error('Selecciona al menos un uso válido para cada categoría.');
   const categoriesById = new Map(data.categories.map(c => [c.id, c]));
   if (categoriesById.size !== data.categories.length) throw new Error('No puede haber categorías con identificadores duplicados.');
@@ -71,7 +71,7 @@ export function validateCategoryAssignments(data: DemoData) {
 }
 
 /** Preserve legacy root assignments by moving them to an existing or new General child. */
-export function migrateRootAssignments(data: DemoData): DemoData {
+export function migrateRootAssignments(data: FinancialData): FinancialData {
   const references = new Set([...data.transactions, ...data.commitments].map(r => r.categoryId));
   const categories = [...data.categories];
   const replacements = new Map<string, string>();
@@ -99,7 +99,7 @@ export function createCategoryDraft(id: string, parent?: Category): Category {
 }
 
 /** Two levels, leaf uses inherited; preserve assignments on name or color changes. */
-export function saveCategory(data: DemoData, draft: CategoryDraft): DemoData {
+export function saveCategory(data: FinancialData, draft: CategoryDraft): FinancialData {
   const old = data.categories.find(c => c.id === draft.id);
   const name = draft.name.trim();
   if (!name || name.length > 60) throw new Error('Escribe un nombre de hasta 60 caracteres.');
@@ -120,7 +120,7 @@ export function saveCategory(data: DemoData, draft: CategoryDraft): DemoData {
 }
 
 /** Compute the effect of deleting a category within the owner's financial aggregate. */
-export function categoryDeletionImpact(data: DemoData, id: string) {
+export function categoryDeletionImpact(data: FinancialData, id: string) {
   const category = data.categories.find(c => c.id === id);
   if (!category) throw new Error('La categoría ya no está disponible.');
   const children = category.parentId ? [] : data.categories.filter(c => c.parentId === id);
@@ -134,7 +134,7 @@ export function categoryDeletionImpact(data: DemoData, id: string) {
 }
 
 /** Remove only the classification; never delete or rebook financial records. */
-export function deleteCategory(data: DemoData, id: string): DemoData {
+export function deleteCategory(data: FinancialData, id: string): FinancialData {
   const {ids} = categoryDeletionImpact(data, id);
   const detach = <T extends {categoryId?: string}>(record: T): T => {
     if (!record.categoryId || !ids.has(record.categoryId)) return record;

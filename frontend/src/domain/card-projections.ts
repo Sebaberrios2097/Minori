@@ -1,4 +1,4 @@
-import type { Currency, DemoData, FinancialProduct } from './models.ts';
+import type { Currency, FinancialData, FinancialProduct } from './models.ts';
 import { isCommitmentDate } from './commitments.ts';
 import { addMonths, moneyDate } from './finance.ts';
 import { isCreditCard } from './card-statements.ts';
@@ -37,7 +37,7 @@ export interface CardCycleEstimate {
 }
 
 /** Current cycle plus estimated closes payable this month or later. Never register statements. */
-export function cardCycleEstimates(data:DemoData,today=moneyDate()):CardCycleEstimate[] {
+export function cardCycleEstimates(data:FinancialData,today=moneyDate()):CardCycleEstimate[] {
   return data.products.filter(isCreditCard).flatMap<CardCycleEstimate>(product=>{
     if(hasCardSchedule(product)){
       const current=scheduledCycle(product,today);

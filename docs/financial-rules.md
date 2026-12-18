@@ -1,5 +1,8 @@
 # Reglas financieras y alcance
 
+> **Estado vigente (18-12-2026):** la aplicación utiliza API y PostgreSQL para todas las cuentas y finanzas; frontend y API se sirven desde una imagen Docker. El Blueprint de Render y los documentos legales 1.0 describen la configuración actual. Las secciones de fases previas conservadas abajo son históricas y no describen funcionalidades vigentes cuando discrepan de [despliegue y operación](deployment.md). No hay analítica ni beneficios publicados; la persistencia local financiera está fuera del producto.
+
+
 Basado en la especificación Minori v1.0 del 17-12-2026. El catálogo contiene RF-001 a RF-030 (RF-011 y RF-012 diferidos) y RNF-001 a RNF-004. La primera entrega de frontend es un prototipo, no la implementación completa de esos requisitos.
 
 ## Productos y dinero

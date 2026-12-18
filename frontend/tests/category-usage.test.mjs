@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { allowsCategoryUsage, categoryChoiceGroups, createCategoryDraft, isAssignableCategory, saveCategory, toggleCategoryUsage, validateCategoryAssignments } from '../src/domain/categories.ts';
-import { createFinancialRepository, emptyFinancialData } from '../src/data/repository.ts';
+import { createFinancialRepository, emptyFinancialData } from './support/repository.ts';
 
 const kinds = ['expense', 'income', 'transfer'];
 const combinations = [

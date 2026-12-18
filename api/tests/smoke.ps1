@@ -16,7 +16,7 @@ function Call($method, $path, $session, $status, $body = $null, $owner = '', $cs
 }
 $id = [guid]::NewGuid().ToString('N')
 $password = 'Test-only-' + $id
-$registration = @{email="test-a-$id@example.invalid"; alias="Cuenta A"; password=$password; confirmation=$password; adult=$true; terms=$true; privacy=$true; testOnly=$true}
+$registration = @{email="test-a-$id@example.invalid"; alias="Cuenta A"; password=$password; confirmation=$password; adult=$true; terms=$true; privacy=$true; legalVersion="1.0"}
 $other = $registration.Clone(); $other.email = "test-b-$id@example.invalid"; $other.alias = 'Cuenta B'
 $ownerA = ''; $ownerB = ''
 try {
@@ -25,18 +25,19 @@ try {
     $null = Call POST /auth/register $anonymous 403 $registration '' $false
     $invalid = $registration.Clone(); $invalid.adult = $false
     $null = Call POST /auth/register $anonymous 400 $invalid
+    $invalid = $registration.Clone(); $invalid.legalVersion = "0.4"
+    $null = Call POST /auth/register $anonymous 400 $invalid
     $ownerA = (Call POST /auth/register $a 200 $registration).user.id
     $ownerB = (Call POST /auth/register $b 200 $other).user.id
     if (!$ownerA -or !$ownerB -or $ownerA -eq $ownerB) { throw 'Invalid account IDs' }
     $null = Call GET /account $a 401 $null $ownerB
     $null = Call PATCH /account/alias $a 401 @{alias='No permitido'} $ownerB
-    $null = Call DELETE /account $a 401 $null $ownerB
+    $null = Call DELETE /account $a 401 @{password=$password} $ownerB
     $null = Call PATCH /account/alias $a 200 @{alias='Alias A actualizado'} $ownerA
     $info = Call GET /account $a 200 $null $ownerA
     if ($info.profile.name -ne 'Alias A actualizado' -or $info.PSObject.Properties.Name -contains 'passwordHash') { throw 'Unexpected profile' }
     $infoB = Call GET /account $b 200 $null $ownerB
     if ($infoB.profile.name -ne 'Cuenta B') { throw 'Owner isolation failed' }
-    $null = Call PATCH /account/analytics $a 200 @{active=$true} $ownerA
     $initial = Call GET /finance $a 200 $null $ownerA
     if ($initial.data.products.Count -ne 1 -or $initial.data.categories.Count -ne 56) { throw 'Initial portfolio incorrect.' }
     $cash = $initial.data.products[0].id
@@ -59,13 +60,14 @@ try {
     if ($reloaded.data.transactions.Count -ne 1 -or $reloaded.data.products[0].availableBalance.minor -ne 125000) { throw 'Persistence after login failed.' }
     $reset = Call POST /finance/commands $a 200 @{revision=$reloaded.revision;kind='reset'} $ownerA
     if ($reset.data.transactions.Count -ne 0 -or $reset.data.products[0].availableBalance.minor -ne 0) { throw 'Reset failed.' }
-    $null = Call DELETE /account $a 204 $null $ownerA
+    $null = Call DELETE /account $a 400 @{password="wrong-password-123"} $ownerA
+    $null = Call DELETE /account $a 204 @{password=$password} $ownerA
     $ownerA = ''
     $null = Call GET /auth/session $a 401
-    $null = Call DELETE /account $b 204 $null $ownerB
+    $null = Call DELETE /account $b 204 @{password=$password} $ownerB
     $ownerB = ''
-    Write-Host 'OK: health, CSRF, registration, session, owner isolation, preferences, logout, login and deletion.'
+    Write-Host 'OK: health, CSRF, registration, session, owner isolation, logout, login and deletion.'
 } finally {
-    if ($ownerA) { try { $null = Call DELETE /account $a 204 $null $ownerA } catch { Write-Warning 'Test account A could not be cleaned up.' } }
-    if ($ownerB) { try { $null = Call DELETE /account $b 204 $null $ownerB } catch { Write-Warning 'Test account B could not be cleaned up.' } }
+    if ($ownerA) { try { $null = Call DELETE /account $a 204 @{password=$password} $ownerA } catch { Write-Warning 'Test account A could not be cleaned up.' } }
+    if ($ownerB) { try { $null = Call DELETE /account $b 204 @{password=$password} $ownerB } catch { Write-Warning 'Test account B could not be cleaned up.' } }
 }

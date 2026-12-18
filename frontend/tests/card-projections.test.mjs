@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { cardCycleEstimates, estimatedPaymentsForMonth, expectedCardPayment } from '../src/domain/card-projections.ts';
 import { recordCardStatement } from '../src/domain/card-statements.ts';
 import { newProductDraft, saveManualProduct } from '../src/domain/products.ts';
-import { emptyFinancialData } from '../src/data/repository.ts';
+import { emptyFinancialData } from './support/repository.ts';
 
 const card=(overrides={})=>({id:'card',name:'Tarjeta ficticia',type:'credit-card',country:'CL',active:true,source:'manual',creditBalances:[{currency:'CLP',limitMinor:200000,usedMinor:50000,availableMinor:150000}],lastBillingDate:'2026-11-19',nextBillingDate:'2026-12-19',paymentDueDate:'2026-12-05',statementAmounts:[{currency:'CLP',billedMinor:35000}],...overrides});
 const purchase=(id,date,minor,overrides={})=>({id,date,name:'Compra ficticia',description:'Prueba',destination:'',productId:'card',kind:'expense',source:'manual',amount:{currency:'CLP',minor:-minor},...overrides});

@@ -1,4 +1,4 @@
-/* Public Minori site. Keep demonstration-app layout rules scoped to the app. */
+/* Public Minori site. Keep application layout rules scoped to the app. */
 .landing {
   --landing-gutter: clamp(18px, 4.5vw, 52px);
   background: var(--background);
@@ -187,17 +187,17 @@ html:has(.landing) { scroll-behavior: smooth; }
 .landing-benefits { display: flex; align-items: center; gap: 17px; margin-top: 16px; padding: 22px 28px; border-radius: 22px; }
 .landing-benefits h3 { margin-top: 0; font-size: 20px; }
 .landing-benefits p { margin-top: 5px; }
-.landing-demo { padding-block: 0 70px; }
-.landing-demo-panel { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: clamp(32px, 6vw, 84px); align-items: center; background: linear-gradient(125deg, var(--brand-dark), var(--brand)); color: white; padding: clamp(28px, 5vw, 62px); border-radius: 24px; overflow: hidden; isolation: isolate; }
-.landing-demo-panel h2 { font-size: clamp(30px, 3.5vw, 46px); letter-spacing: -.045em; }
-.landing-demo-panel > div:first-child p { color: #F0E4FF; font-size: 16px; line-height: 1.65; margin-top: 16px; }
-.landing-demo-button { background: white; border-color: white; color: var(--brand-dark); min-height: 48px; margin-top: 24px; padding-inline: 20px; }
-.landing-demo-button:hover { background: #F1E9FE; }
-.landing-demo-details { display: grid; gap: 19px; }
-.landing-demo-details > div { display: flex; gap: 13px; align-items: flex-start; padding-block: 4px; }
-.landing-demo-details svg { color: #FBC9AA; flex-shrink: 0; margin-top: 2px; }
-.landing-demo-details strong { display: block; font-size: 15px; }
-.landing-demo-details small { display: block; font-size: 13px; line-height: 1.65; color: #F0E4FF; margin-top: 5px; }
+.landing-start { padding-block: 0 70px; }
+.landing-start-panel { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: clamp(32px, 6vw, 84px); align-items: center; background: linear-gradient(125deg, var(--brand-dark), var(--brand)); color: white; padding: clamp(28px, 5vw, 62px); border-radius: 24px; overflow: hidden; isolation: isolate; }
+.landing-start-panel h2 { font-size: clamp(30px, 3.5vw, 46px); letter-spacing: -.045em; }
+.landing-start-panel > div:first-child p { color: #F0E4FF; font-size: 16px; line-height: 1.65; margin-top: 16px; }
+.landing-start-button { background: white; border-color: white; color: var(--brand-dark); min-height: 48px; margin-top: 24px; padding-inline: 20px; }
+.landing-start-button:hover { background: #F1E9FE; }
+.landing-start-details { display: grid; gap: 19px; }
+.landing-start-details > div { display: flex; gap: 13px; align-items: flex-start; padding-block: 4px; }
+.landing-start-details svg { color: #FBC9AA; flex-shrink: 0; margin-top: 2px; }
+.landing-start-details strong { display: block; font-size: 15px; }
+.landing-start-details small { display: block; font-size: 13px; line-height: 1.65; color: #F0E4FF; margin-top: 5px; }
 .landing-footer { background: var(--surface); border-top: 1px solid var(--border); }
 .landing-footer-grid { display: grid; grid-template-columns: 1.12fr 1fr; gap: clamp(30px, 6vw, 84px); padding-block: 48px 40px; }
 .landing-footer-story h2 { font-size: 19px; margin-block: 19px 10px; }
@@ -232,7 +232,7 @@ html:has(.landing) { scroll-behavior: smooth; }
   .landing-feature-wide { grid-column: span 3; }
   .landing-feature:last-child { grid-column: 1 / -1; }
   .landing-category-preview { grid-template-columns: 1fr 1fr; }
-  .landing-demo-panel { grid-template-columns: 1fr; }
+  .landing-start-panel { grid-template-columns: 1fr; }
   .landing-footer-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 560px) {
@@ -269,8 +269,8 @@ html:has(.landing) { scroll-behavior: smooth; }
   .landing-account-tile { padding: 13px; }
   .landing-account-tile > strong { font-size: 21px; }
   .landing-benefits { margin-top: 12px; padding: 20px; align-items: flex-start; }
-  .landing-demo { padding-bottom: 42px; }
-  .landing-demo-panel { padding: 25px; }
+  .landing-start { padding-bottom: 42px; }
+  .landing-start-panel { padding: 25px; }
   .landing-footer-grid { padding-block: 30px 24px; }
   .landing-footer-bottom { flex-direction: column; gap: 4px; }
   .login-top .login-home-link { visibility: visible; }

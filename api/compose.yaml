@@ -24,7 +24,7 @@ services:
     restart: unless-stopped
   migrate:
     <<: *minori
-    command: ["--migrate"]
+    command: ["dotnet", "Minori.Api.dll", "--migrate"]
     depends_on:
       postgres:
         condition: service_healthy

@@ -1,4 +1,4 @@
-import type { UserProfile, Session } from '../domain/models';
+import type { UserProfile, Session } from '../../src/domain/models';
 import { initialFinancialData, localRepository } from './repository.ts';
 
 export const ACCOUNT_KEY = 'minori:local:accounts:v1';

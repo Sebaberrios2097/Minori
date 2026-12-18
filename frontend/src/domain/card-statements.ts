@@ -1,4 +1,4 @@
-import type { CreditStatement, Currency, DemoData, FinancialProduct } from './models.ts';
+import type { CreditStatement, Currency, FinancialData, FinancialProduct } from './models.ts';
 import { isCommitmentDate } from './commitments.ts';
 import { currencyFactors } from './finance.ts';
 
@@ -35,7 +35,7 @@ export function validateStatementHistory(product:FinancialProduct){
 }
 
 /** Explicit registration/correction, not inferred from transactions or cup balances. */
-export function recordCardStatement(data:DemoData,productId:string,statement:CreditStatement,editingDate?:string):DemoData {
+export function recordCardStatement(data:FinancialData,productId:string,statement:CreditStatement,editingDate?:string):FinancialData {
   const product=data.products.find(p=>p.id===productId&&isCreditCard(p)&&p.source==='manual');
   if(!product)throw new Error('Selecciona una tarjeta de crédito manual activa.');
   validateStatement(statement);

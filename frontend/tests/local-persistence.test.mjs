@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ACCOUNT_KEY, SESSION_KEY, DRAFT_VERSION, registerLocal, authenticateLocal, startLocalSession, readLocalSession, clearLocalSession, localAccountInfo, changeLocalAlias, setLocalAnalytics, deleteLocalAccount } from '../src/data/local-accounts.ts';
-import { localRepository, apiLocalRepository, createFinancialRepository, applyTransactions, initialFinancialData } from '../src/data/repository.ts';
+import { ACCOUNT_KEY, SESSION_KEY, DRAFT_VERSION, registerLocal, authenticateLocal, startLocalSession, readLocalSession, clearLocalSession, localAccountInfo, changeLocalAlias, setLocalAnalytics, deleteLocalAccount } from './support/local-accounts.ts';
+import { localRepository, apiLocalRepository, createFinancialRepository, applyTransactions, initialFinancialData } from './support/repository.ts';
 import { currentAvailable, moneyDate, currentMonth } from '../src/domain/finance.ts';
 import { saveCategory } from '../src/domain/categories.ts';
 import { benefitsRepository } from '../src/data/benefits-repository.ts';

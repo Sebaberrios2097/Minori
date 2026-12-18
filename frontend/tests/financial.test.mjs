@@ -4,7 +4,7 @@ import { seedDemoData } from './support/financial-fixtures.ts';
 import { currentAvailable, summarizeMonth, formatMoney, groupFinancialProducts, commitmentItemsForMonth, undatedCommitmentItems, pendingCommitmentAmount } from '../src/domain/finance.ts';
 import { defaultMovementProduct, groupMovementsByDate, movementSources, movementDestinations, newMovementDraft, setDefaultMovementProduct } from '../src/domain/movements.ts';
 import { commitmentDates, commitmentSchedulePreview, frequencyLabel, MAX_COMMITMENT_OCCURRENCES } from '../src/domain/commitments.ts';
-import { applyTransactions, createFinancialRepository, ensureDefaultCash } from '../src/data/repository.ts';
+import { applyTransactions, createFinancialRepository, ensureDefaultCash } from './support/repository.ts';
 
 const keyValue = new Map();
 Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: { getItem: k => keyValue.get(k) ?? null, setItem: (k, v) => keyValue.set(k, v), removeItem: k => keyValue.delete(k) } });

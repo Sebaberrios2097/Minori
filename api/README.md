@@ -1,6 +1,6 @@
 # API de Minori — aplicación con PostgreSQL
 
-ASP.NET Core 10, EF Core 10, PostgreSQL 18 y React/TypeScript. La fase actual utiliza **exclusivamente la API para cuentas y finanzas de prueba**. Los datos de la anterior demostración local no se importan automáticamente. No se habilitan registros reales ni despliegue público.
+ASP.NET Core 10, EF Core 10, PostgreSQL 18 y React/TypeScript. El servicio utiliza **exclusivamente la API para cuentas y finanzas**. Los datos de los antiguos perfiles locales no se importan automáticamente. Configuración de alojamiento en [Render](../docs/deployment.md).
 
 ## Inicio con Docker
 
@@ -37,12 +37,14 @@ OpenAPI: http://127.0.0.1:5090/openapi/v1.json (solo desarrollo). JSON camelCase
 | POST | /auth/login | Credenciales y sesión |
 | GET | /auth/session | Sesión y perfil |
 | POST | /auth/logout | Revoca la sesión |
-| GET | /account | Perfil y evidencia de prueba |
+| GET | /account | Perfil y evidencia de aceptación vigente |
 | PATCH | /account/alias | Modifica alias |
-| PATCH | /account/analytics | Preferencia simulada, sin telemetría |
-| DELETE | /account | Elimina cuenta, sesiones y perfil financiero |
+
+| DELETE | /account | Elimina cuenta, sesiones y perfil financiero con confirmación de contraseña |
 | GET | /finance | Agregado financiero y revisión |
 | POST | /finance/commands | Ejecuta una operación y devuelve agregado actualizado |
+
+El alta requiere adult, terms, privacy y legalVersion 1.0; no existe testOnly. /auth/login devuelve 428 tras verificar las credenciales cuando falta la aceptación 1.0; volver a enviar credenciales y terms, privacy y legalVersion para registrar la aceptación con fecha propia. No se elevan las evidencias antiguas a versión 1.0. DELETE /account requiere el JSON con password y el propietario esperado. No se recopila analítica.
 
 ## Contrato financiero
 
@@ -78,4 +80,4 @@ La primera prueba verifica reglas de dominio sin DB. La segunda necesita Docker 
 
 ## Alcance y límites
 
-Despliegue privado local (Development, HTTP loopback, cookie sin Secure solo en ese entorno). Pendientes seguridad de producción, HTTPS público, recuperación/verificación de correo, auditoría, backups, rendimiento de grandes perfiles y conciliación bancaria; el almacenamiento híbrido opcional, beneficios de fuente verificada, Okaname, abonos y colaboración permanecen fuera de este incremento. No utilizar datos reales ni exponer el puerto de desarrollo a internet.
+Web Service Production sobre HTTPS de Render y PostgreSQL privado; Compose local mantiene Development y HTTP loopback únicamente. No se incluyen recuperación o verificación de correo, almacenamiento híbrido, beneficios verificados, Okaname, abonos ni colaboración. Los controles operativos, revisión jurídica y pruebas integrales se documentan en deployment.md.

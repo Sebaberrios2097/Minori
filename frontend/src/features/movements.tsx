@@ -8,7 +8,7 @@ import { AmountInput } from '../components/amount-input';
 import { clp, currentMonth, formatMoney, isInternalTransfer, monthLabel, productPath, signedMoney, summarizeMonth } from '../domain/finance';
 import { categoryPathName } from '../domain/categories';
 import { groupMovementsByDate, isMovementProduct, movementAmountInput, movementEditContext, movementKindLabel, parseMovementMinor, type MovementDraft, type MovementEdit, type MovementKind } from '../domain/movements';
-import type { DemoData, Transaction } from '../domain/models';
+import type { FinancialData, Transaction } from '../domain/models';
 
 import { CategoryChooser, MovementForm } from './movement-editor';
 
@@ -20,7 +20,7 @@ function MovementAmount({transaction:t}:{transaction:Transaction}){
   return <span className={'ledger-amount tone-'+tone(t)}><strong>{signedMoney(t.amount)}</strong><Icon size={17} strokeWidth={2}/></span>;
 }
 
-function detailDraft(data:DemoData,t:Transaction):MovementDraft {
+function detailDraft(data:FinancialData,t:Transaction):MovementDraft {
   const context=movementEditContext(data,t);
   return {name:t.name,note:t.note??'',category:t.categoryId??'',kind:context.internal?'transfer':t.kind==='income'?'income':'expense',amount:movementAmountInput(t.amount.minor,t.amount.currency),date:t.date,productId:context.source.productId,toId:context.destination?.productId??''};
 }

@@ -1,4 +1,4 @@
-import type { Category, CategoryUsage, DemoData } from './models';
+import type { Category, CategoryUsage, FinancialData } from './models';
 
 type Entry = { key: string; name: string; icon: string };
 type Group = Entry & { color: string; uses: CategoryUsage; children: readonly Entry[] };
@@ -33,7 +33,7 @@ export const baseCategoryGroups: readonly Group[] = [
 const normalizedName = (name: string) => name.trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es-CL');
 
 /** Merge missing entries within the owner only, never changing existing records or their permissions. */
-export function addBaseCategories(data: DemoData, ownerId: string): DemoData {
+export function addBaseCategories(data: FinancialData, ownerId: string): FinancialData {
   const categories = [...data.categories];
   const prefix = 'base-category-' + ownerId + '-';
   const add = (item: Entry, id: string, uses: CategoryUsage, color: string, parentId?: string): Category | undefined => {

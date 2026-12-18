@@ -51,6 +51,9 @@ namespace Minori.Api.Migrations
                         .HasMaxLength(254)
                         .HasColumnType("character varying(254)");
 
+                    b.Property<DateTimeOffset?>("LegalAcceptedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("PasswordHash")
                         .IsRequired()
                         .HasMaxLength(512)
@@ -65,7 +68,6 @@ namespace Minori.Api.Migrations
                         .HasColumnType("text");
 
                     b.Property<string>("TestVersion")
-                        .IsRequired()
                         .HasColumnType("text");
 
                     b.HasKey("Id");

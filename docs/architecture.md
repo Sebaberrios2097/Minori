@@ -1,8 +1,11 @@
 # Arquitectura y convenciones
 
+> **Estado vigente (18-12-2026):** la aplicación utiliza API y PostgreSQL para todas las cuentas y finanzas; frontend y API se sirven desde una imagen Docker. El Blueprint de Render y los documentos legales 1.0 describen la configuración actual. Las secciones de fases previas conservadas abajo son históricas y no describen funcionalidades vigentes cuando discrepan de [despliegue y operación](deployment.md). No hay analítica ni beneficios publicados; la persistencia local financiera está fuera del producto.
+
+
 ## Monorepositorio
 
-- `frontend/`: React 19, Vite, TypeScript estricto, React Router. La UI consume un contexto de datos y contratos independientes del proveedor. Fixtures de regresión solo en `frontend/tests/support/`; adaptador local `src/data/repository.ts`; cuentas de prueba en `src/data/local-accounts.ts`; tipos en `src/domain/models.ts`.
+- `frontend/`: React 19, Vite, TypeScript estricto, React Router. La UI consume un contexto de datos y contratos independientes del proveedor. Fixtures de regresión solo en `frontend/tests/support/`; adaptadores locales históricos exclusivamente en `frontend/tests/support/repository.ts` y `frontend/tests/support/local-accounts.ts`; tipos en `src/domain/models.ts`.
 - `api/`: ASP.NET Core 10 LTS, PostgreSQL 18, EF Core 10 y Npgsql. Primer incremento de cuentas de desarrollo; no publicado.
 - `docs/`: reglas y decisiones actualizadas por propósito.
 

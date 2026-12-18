@@ -1,4 +1,4 @@
-/** Read the restricted Markdown used by versioned legal drafts: one H1,
+/** Read the restricted Markdown used by versioned legal documents: one H1,
  * introductory paragraphs, H2 sections, plain paragraphs and unordered lists. */
 export function readDraft(source: string) {
   const [intro, ...sections] = source.trim().replace(/\r\n/g, '\n').split(/\n## /);

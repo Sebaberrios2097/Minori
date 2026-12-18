@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { institutions, institutionByCode, searchInstitutions } from '../src/domain/institutions.ts';
-import { emptyFinancialData, createFinancialRepository } from '../src/data/repository.ts';
+import { emptyFinancialData, createFinancialRepository } from './support/repository.ts';
 import { newProductDraft, saveManualProduct } from '../src/domain/products.ts';
 
 test('catálogo institucional chileno sin códigos repetidos, permite buscar por marcas y tildes',()=>{

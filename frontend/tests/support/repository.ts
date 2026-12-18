@@ -1,20 +1,20 @@
-import type { DemoData, FinancialProduct, Transaction } from '../domain/models';
-import { migrateRootAssignments, validateCategoryAssignments } from '../domain/categories.ts';
-import { addBaseCategories } from '../domain/base-categories.ts';
-import { validateCommitmentSchedule } from '../domain/commitments.ts';
-import { availableCredit, migrateCreditAvailability, validateProductChanges } from '../domain/products.ts';
-import { buildMovementEdit, movementSources, type MovementEdit } from '../domain/movements.ts';
+import type { FinancialData, FinancialProduct, Transaction } from '../../src/domain/models';
+import { migrateRootAssignments, validateCategoryAssignments } from '../../src/domain/categories.ts';
+import { addBaseCategories } from '../../src/domain/base-categories.ts';
+import { validateCommitmentSchedule } from '../../src/domain/commitments.ts';
+import { availableCredit, migrateCreditAvailability, validateProductChanges } from '../../src/domain/products.ts';
+import { buildMovementEdit, movementSources, type MovementEdit } from '../../src/domain/movements.ts';
 
 /** Separate namespace: never import or migrate old demo profiles. */
-export function emptyFinancialData(userId: string): DemoData {
+export function emptyFinancialData(userId: string): FinancialData {
   return ensureDefaultCash({ products: [], instruments: [], transactions: [], categories: [], commitments: [] }, userId);
 }
-export function initialFinancialData(userId: string): DemoData {
+export function initialFinancialData(userId: string): FinancialData {
   return addBaseCategories(emptyFinancialData(userId),userId);
 }
 
 /** Provision the base cash wallet, including migration of older demo profiles. */
-export function ensureDefaultCash(data: DemoData, userId: string): DemoData {
+export function ensureDefaultCash(data: FinancialData, userId: string): FinancialData {
   const existing = data.products.find(p => p.type === 'cash' && p.systemManaged)
     ?? data.products.find(p => p.type === 'cash' && p.availableBalance?.currency === 'CLP');
 
@@ -45,16 +45,16 @@ export function ensureDefaultCash(data: DemoData, userId: string): DemoData {
 export function createFinancialRepository(storage: () => Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>, initial = emptyFinancialData, namespace = 'minori:local:finance:v1:', resetInitial = initial) {
   const key = (id: string) => namespace + id;
   const repository = {
-  load(userId: string): DemoData {
+  load(userId: string): FinancialData {
     const raw = storage().getItem(key(userId));
     if (raw === null) return initial(userId);
-    const parsed = JSON.parse(raw) as DemoData;
-    if (!parsed || !['products', 'instruments', 'transactions', 'categories', 'commitments'].every(field => Array.isArray(parsed[field as keyof DemoData]))) {
+    const parsed = JSON.parse(raw) as FinancialData;
+    if (!parsed || !['products', 'instruments', 'transactions', 'categories', 'commitments'].every(field => Array.isArray(parsed[field as keyof FinancialData]))) {
       throw new Error('No se pudieron leer los datos locales. No se han reemplazado.');
     }
     return ensureDefaultCash(migrateCreditAvailability(migrateRootAssignments(parsed)), userId);
   },
-  save(userId: string, data: DemoData, previousData?: DemoData): DemoData {
+  save(userId: string, data: FinancialData, previousData?: FinancialData): FinancialData {
     const previous = ensureDefaultCash(previousData ?? repository.load(userId), userId);
     const base = previous.products.find(p => p.type === 'cash' && p.systemManaged);
     if (base && !data.products.some(p => p.id === base.id && p.type === 'cash' && p.active && p.systemManaged)) {
@@ -85,7 +85,7 @@ export function createFinancialRepository(storage: () => Pick<Storage, 'getItem'
     storage().setItem(key(userId), JSON.stringify(normalized));
     return normalized;
   },
-  reset(userId: string): DemoData {
+  reset(userId: string): FinancialData {
     const data = resetInitial(userId);
     storage().setItem(key(userId), JSON.stringify(data));
     return data;
@@ -99,7 +99,7 @@ export const localRepository = createFinancialRepository(() => localStorage, ini
 
 export const apiLocalRepository = createFinancialRepository(() => localStorage, initialFinancialData, 'minori:api-test:finance:v1:', emptyFinancialData);
 
-export function applyTransactions(data: DemoData, transactions: Transaction[]): DemoData {
+export function applyTransactions(data: FinancialData, transactions: Transaction[]): FinancialData {
   if (transactions.some(t => !Number.isSafeInteger(t.amount.minor) || t.amount.minor === 0)) throw new Error('El monto debe ser un entero válido y mayor que cero.');
   const products = data.products.map(p => ({ ...p, creditBalances: p.creditBalances.map(b => ({ ...b })) }));
   for (const transaction of transactions) {
@@ -112,7 +112,7 @@ export function applyTransactions(data: DemoData, transactions: Transaction[]): 
   return next;
 }
 /** Rebook only the difference in the observed demo balance; never replay history. */
-export function editTransaction(data:DemoData,id:string,edit:MovementEdit):DemoData {
+export function editTransaction(data:FinancialData,id:string,edit:MovementEdit):FinancialData {
   const {before,after}=buildMovementEdit(data,id,edit);
   const deltas=new Map<string,{transaction:Transaction;minor:number}>();
   for(const [records,sign] of [[before,-1],[after,1]] as const){

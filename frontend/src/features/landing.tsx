@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowDownLeft, ArrowRight, ArrowUpRight, CalendarClock, CalendarRange, ChartNoAxesCombined, CreditCard, HandCoins, Landmark, LayoutDashboard, Pause, Play, ShieldCheck, Smartphone, Tag, Tags, Wallet, ArrowLeftRight } from 'lucide-react';
+import { ArrowDown, ArrowDownLeft, ArrowRight, ArrowUpRight, CalendarClock, CalendarRange, ChartNoAxesCombined, CreditCard, HandCoins, Landmark, LayoutDashboard, Pause, Play, ShieldCheck, Smartphone, Tags, Wallet, ArrowLeftRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useSession } from '../app/providers';
 import { Brand, ThemeButton } from '../components/ui';
 import { clp } from '../domain/finance';
 import { observeLandingReveals } from './landing-motion';
 
-// Deliberately independent from the active profile and the demo repository.
+// Deliberately independent from the active profile and the account data.
 const exampleExpenses = [
   { label: 'Hogar', amount: 210000, color: 'var(--brand-text)' },
   { label: 'Alimentación', amount: 126000, color: 'var(--brand-orange)' },
@@ -42,7 +42,7 @@ function DashboardPreview() {
     <div className="landing-preview-window">
       <div className="landing-preview-top">
         <div><LayoutDashboard size={17} aria-hidden="true"/><strong>Resumen</strong></div>
-        <span>Diciembre · Demo</span>
+        <span>Diciembre</span>
       </div>
       <div className="landing-preview-body">
         <div className="landing-preview-balance">
@@ -73,7 +73,7 @@ function DashboardPreview() {
         </div>
       </div>
     </div>
-    <figcaption><span>Vista ilustrativa del resumen · Importes ficticios</span><button type="button" className="landing-motion-button" onClick={() => setPaused(value => !value)} aria-label={paused ? 'Reanudar animación del fondo' : 'Pausar animación del fondo'} title={paused ? 'Reanudar animación del fondo' : 'Pausar animación del fondo'}>{paused ? <Play size={15} aria-hidden="true"/> : <Pause size={15} aria-hidden="true"/>}</button></figcaption>
+    <figcaption><span>Vista ilustrativa del resumen</span><button type="button" className="landing-motion-button" onClick={() => setPaused(value => !value)} aria-label={paused ? 'Reanudar animación del fondo' : 'Pausar animación del fondo'} title={paused ? 'Reanudar animación del fondo' : 'Pausar animación del fondo'}>{paused ? <Play size={15} aria-hidden="true"/> : <Pause size={15} aria-hidden="true"/>}</button></figcaption>
   </figure>;
 }
 
@@ -140,12 +140,12 @@ function LandingFooter({ destination, loggedIn }: { destination: string; loggedI
         <p>Una semilla no da frutos de un día para otro. Requiere cuidado, paciencia y constancia. Lo mismo ocurre con nuestras finanzas. Cada gasto, cada ahorro y cada compromiso que cumplimos forman parte de lo que estamos construyendo para el futuro.</p>
       </div>
       <div className="landing-footer-links" data-landing-reveal="">
-        <nav aria-label="Explorar Minori"><h3>Explorar</h3><a href="#funcionalidades">Funcionalidades</a><a href="#demo">Demostración</a><Link to={destination}>{loggedIn ? 'Ir a mi resumen' : 'Crear cuenta de prueba'}</Link></nav>
+        <nav aria-label="Explorar Minori"><h3>Explorar</h3><a href="#funcionalidades">Funcionalidades</a><a href="#comenzar">Comenzar</a><Link to={destination}>{loggedIn ? 'Ir a mi resumen' : 'Crear cuenta'}</Link></nav>
         <nav aria-label="Información legal"><h3>Información</h3><Link to="/terminos" state={{ from: 'landing' }}>Términos de uso</Link><Link to="/privacidad" state={{ from: 'landing' }}>Aviso de privacidad</Link></nav>
         <span className="landing-footer-kanji" lang="ja" aria-hidden="true">実り</span>
       </div>
     </div>
-    <div className="landing-container landing-footer-bottom"><span>© {new Date().getFullYear()} Minori · Finanzas personales</span><span>Prueba de persistencia en servidor · Solo datos ficticios</span></div>
+    <div className="landing-container landing-footer-bottom"><span>© {new Date().getFullYear()} Minori · Finanzas personales</span></div>
   </footer>;
 }
 
@@ -156,13 +156,13 @@ export function Landing() {
     if (landingRef.current) return observeLandingReveals(landingRef.current);
   }, []);
   const destination = user ? '/resumen' : '/registro';
-  const action = user ? 'Ir a mi resumen' : 'Crear cuenta de prueba';
+  const action = user ? 'Ir a mi resumen' : 'Crear cuenta';
   return <div className="landing" ref={landingRef}>
     <a className="skip-link" href="#landing-content">Saltar al contenido</a>
     <header className="landing-header">
       <div className="landing-container landing-nav">
         <Link to="/" className="landing-brand-link" aria-label="Minori, inicio"><Brand small/><span className="landing-nav-kanji" lang="ja">実り</span></Link>
-        <nav className="landing-nav-links" aria-label="Navegación del sitio"><a href="#funcionalidades">Funcionalidades</a><a href="#demo">Demo</a><a href="#sobre-minori">Sobre Minori</a></nav>
+        <nav className="landing-nav-links" aria-label="Navegación del sitio"><a href="#funcionalidades">Funcionalidades</a><a href="#comenzar">Comenzar</a><a href="#sobre-minori">Sobre Minori</a></nav>
         <div className="landing-nav-actions"><ThemeButton/><Link className="button primary" to={user ? '/resumen' : '/login'}>{user ? 'Mi resumen' : 'Iniciar sesión'}<ArrowRight size={16} aria-hidden="true"/></Link></div>
       </div>
     </header>
@@ -173,22 +173,21 @@ export function Landing() {
           <h1 id="landing-title">El futuro que quieres se <em>cultiva hoy<span className="accent-dot">.</span></em></h1>
           <p>Conoce cuánto tienes, en qué gastas y qué compromisos vienen por delante. Minori te ayuda a organizar tus finanzas personales, una decisión a la vez.</p>
           <div className="landing-hero-actions"><Link className="button primary" to={destination}>{action}<ArrowRight size={19} aria-hidden="true"/></Link><a className="landing-discover" href="#funcionalidades">Conoce Minori <ArrowDown size={17} aria-hidden="true"/></a></div>
-          <span className="landing-hero-note"><ShieldCheck size={17} aria-hidden="true"/> Explora con datos ficticios, sin conectar tu banco.</span>
+          <span className="landing-hero-note"><ShieldCheck size={17} aria-hidden="true"/> Registra tus finanzas sin conectar tu banco.</span>
         </div>
         <DashboardPreview/>
       </section>
       <section className="landing-container landing-features" id="funcionalidades" aria-labelledby="landing-features-title">
-        <div className="landing-section-heading" data-landing-reveal=""><h2 id="landing-features-title">Más claridad en cada etapa<span className="accent-dot">.</span></h2><p>Descubre las funcionalidades actuales con ejemplos de datos ficticios.</p></div>
+        <div className="landing-section-heading" data-landing-reveal=""><h2 id="landing-features-title">Más claridad en cada etapa<span className="accent-dot">.</span></h2><p>Organiza tus cuentas, movimientos y compromisos en un solo lugar.</p></div>
         <FeatureCards/>
-        <article className="panel landing-benefits" data-landing-reveal=""><span className="landing-feature-icon"><Tag size={24} aria-hidden="true"/></span><div><h3>Beneficios de tus tarjetas</h3><p>Consulta promociones compatibles con tus productos cuando se incorpore una fuente verificada. No hay ofertas activas en esta prueba.</p></div></article>
       </section>
-      <section className="landing-container landing-demo" id="demo" aria-labelledby="landing-demo-title">
-        <div className="landing-demo-panel" data-landing-reveal="">
-          <div><h2 id="landing-demo-title">Empieza por conocer tus finanzas.</h2><p>Crea tu cuenta de prueba y comienza desde cero. Tus registros se conservarán en el servidor de Minori.</p><Link className="button landing-demo-button" to={destination}>{action}<ArrowRight size={18} aria-hidden="true"/></Link></div>
-          <div className="landing-demo-details">
+      <section className="landing-container landing-start" id="comenzar" aria-labelledby="landing-start-title">
+        <div className="landing-start-panel" data-landing-reveal="">
+          <div><h2 id="landing-start-title">Empieza por conocer tus finanzas.</h2><p>Crea tu cuenta y comienza desde cero. Tus registros se guardan en Minori.</p><Link className="button landing-start-button" to={destination}>{action}<ArrowRight size={18} aria-hidden="true"/></Link></div>
+          <div className="landing-start-details">
             <div><Smartphone size={23} aria-hidden="true"/><span><strong>En tu computador o teléfono</strong><small>Interfaz adaptable, con modo claro y oscuro.</small></span></div>
-            <div><ShieldCheck size={23} aria-hidden="true"/><span><strong>Cuentas de prueba</strong><small>Exporta, restablece o elimina los datos de tu cuenta desde Configuración. No ingreses información bancaria ni contraseñas reales.</small></span></div>
-            <div><CalendarClock size={23} aria-hidden="true"/><span><strong>Minori sigue creciendo</strong><small>La conexión bancaria, la API y la persistencia en servidor aún están pendientes.</small></span></div>
+            <div><ShieldCheck size={23} aria-hidden="true"/><span><strong>Control de tus datos</strong><small>Exporta, restablece o elimina los datos de tu cuenta desde Configuración. No ingreses claves de tu banco ni datos completos de tarjetas.</small></span></div>
+            <div><CalendarClock size={23} aria-hidden="true"/><span><strong>Tu cuenta en cualquier dispositivo</strong><small>Accede a tus registros al iniciar sesión.</small></span></div>
           </div>
         </div>
       </section>

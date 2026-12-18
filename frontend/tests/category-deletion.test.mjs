@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { categoryDeletionImpact, deleteCategory, validateCategoryAssignments, categoryChoiceGroups } from '../src/domain/categories.ts';
-import { createFinancialRepository, initialFinancialData } from '../src/data/repository.ts';
+import { createFinancialRepository, initialFinancialData } from './support/repository.ts';
 import { categorySpending, summarizeMonth } from '../src/domain/finance.ts';
 import { seedDemoData } from './support/financial-fixtures.ts';
 

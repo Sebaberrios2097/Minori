@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createFinancialRepository, emptyFinancialData, applyTransactions, editTransaction } from '../src/data/repository.ts';
+import { createFinancialRepository, emptyFinancialData, applyTransactions, editTransaction } from './support/repository.ts';
 import { currentAvailable } from '../src/domain/finance.ts';
 import { defaultMovementProduct, setDefaultMovementProduct, movementSources } from '../src/domain/movements.ts';
 import { cardVisual, cardTextColor, cardPatterns, creditExcess, newProductDraft, parseProductAmount, productPalettes, saveManualProduct, setDraftInternational } from '../src/domain/products.ts';

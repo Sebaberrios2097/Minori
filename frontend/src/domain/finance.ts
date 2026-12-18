@@ -1,4 +1,4 @@
-import type { Category, Currency, DemoData, DueItem, FinancialProduct, Money, Transaction } from './models';
+import type { Category, Currency, FinancialData, DueItem, FinancialProduct, Money, Transaction } from './models';
 
 export const currencyFactors: Record<Currency, number> = { CLP: 1, USD: 100, CLF: 10000 };
 export const formatMoney = ({ minor, currency }: Money): string => {
@@ -17,12 +17,12 @@ export function moneyDate(date = new Date()): string {
 export const currentMonth = () => moneyDate().slice(0, 7);
 export const spendable = (product: FinancialProduct) => product.active && (product.type === 'depositary' || product.type === 'cash');
 export const isInternalTransfer = (transaction: Transaction) => transaction.kind === 'transfer' || transaction.kind === 'card-payment';
-export const currentAvailable = (data: DemoData) => data.products.filter(spendable).reduce((sum, p) => sum + (p.availableBalance?.currency === 'CLP' ? p.availableBalance.minor : 0), 0);
+export const currentAvailable = (data: FinancialData) => data.products.filter(spendable).reduce((sum, p) => sum + (p.availableBalance?.currency === 'CLP' ? p.availableBalance.minor : 0), 0);
 /** A balance without a due date has no month of obligation. */
 export const commitmentItemsForMonth = (items: DueItem[], month: string) => items.filter((item): item is DueItem & { date: string } => typeof item.date === 'string' && item.date.startsWith(month + '-'));
 export const undatedCommitmentItems = (items: DueItem[]) => items.filter(item => item.date === null);
 export const pendingCommitmentAmount = (items: DueItem[]) => items.reduce((sum, item) => sum + Math.max(0, item.amountMinor - item.paidMinor), 0);
-export const summarizeMonth = (data: DemoData, month: string) => {
+export const summarizeMonth = (data: FinancialData, month: string) => {
   const transactions = data.transactions.filter(t => t.date.startsWith(month));
   const expenses = transactions.filter(t => t.kind === 'expense' && t.amount.currency === 'CLP');
   const income = transactions.filter(t => t.kind === 'income' && t.amount.currency === 'CLP');

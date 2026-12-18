@@ -34,3 +34,24 @@ test('el cliente envía comandos versionados con propietario esperado y cookie d
   globalThis.fetch=async ()=>new Response(null,{status:401});
   assert.equal(await accountApi.session(),null);
 });
+
+test('el registro usa la versión vigente y el inicio permite aceptar las condiciones con credenciales', async t => {
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  const calls = [];
+  globalThis.fetch = async (url, options) => {
+    calls.push([url, options]);
+    return new Response(JSON.stringify({detail:'Acepta las condiciones vigentes'}), {status:428});
+  };
+  await assert.rejects(accountApi.login('synthetic@example.invalid', 'synthetic-password'), e=>e instanceof ApiError&&e.status===428);
+  globalThis.fetch = async (url, options) => {
+    calls.push([url, options]);
+    return new Response(JSON.stringify({user:{id:'synthetic'},session:{userId:'synthetic',expiresAt:9999999999999}}), {status:200});
+  };
+  const acceptance = {terms:true, privacy:true, legalVersion:'1.0'};
+  await accountApi.login('synthetic@example.invalid', 'synthetic-password', acceptance);
+  await accountApi.register({email:'synthetic@example.invalid',alias:'Usuario',password:'synthetic-password',confirmation:'synthetic-password',adult:true,...acceptance});
+  assert.deepEqual(JSON.parse(calls[1][1].body),{email:'synthetic@example.invalid',password:'synthetic-password',...acceptance});
+  assert.equal(JSON.parse(calls[2][1].body).legalVersion,'1.0');
+  assert.equal('testOnly' in JSON.parse(calls[2][1].body), false);
+});

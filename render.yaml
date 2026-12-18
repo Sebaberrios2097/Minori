@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: minori
+    runtime: docker
+    plan: 0.5c-512mb
+    region: virginia
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    preDeployCommand: dotnet /app/Minori.Api.dll --migrate
+    healthCheckPath: /api/v1/health
+    numInstances: 1
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: PORT
+        value: "8080"
+      - key: Minori__RenderProxy
+        value: "true"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: minori-db
+          property: connectionString
+databases:
+  - name: minori-db
+    databaseName: minori
+    user: minori
+    region: virginia
+    plan: 0.1c-256mb
+    postgresMajorVersion: "18"
+    diskSizeGB: 5
+    ipAllowList: []

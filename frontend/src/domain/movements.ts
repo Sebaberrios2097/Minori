@@ -1,4 +1,4 @@
-import type { Currency, DemoData, FinancialProduct, Transaction, TransactionKind } from './models';
+import type { Currency, FinancialData, FinancialProduct, Transaction, TransactionKind } from './models';
 import { isAssignableCategory } from './categories.ts';
 import { isCommitmentDate } from './commitments.ts';
 import { currencyFactors, isInternalTransfer, isSupportedProduct, moneyDate, spendable } from './finance.ts';
@@ -9,16 +9,16 @@ export interface MovementDraft {
   kind: MovementKind; productId: string; toId: string; amount: string; name: string; date: string; category: string; note: string;
 }
 export const isMovementProduct = (product: FinancialProduct, kind: MovementKind, currency:Currency='CLP') => product.active && isSupportedProduct(product) && ((spendable(product) && product.availableBalance?.currency === currency) || (kind === 'expense' && (product.type === 'credit-card' || product.type === 'credit-line') && product.creditBalances.some(b => b.currency === currency)));
-export const movementSources = (data: DemoData, kind: MovementKind) => data.products.filter(p => isMovementProduct(p,kind));
-export const movementDestinations = (data: DemoData, sourceId: string) => data.products.filter(p => p.id !== sourceId && isMovementProduct(p,'expense'));
-export function defaultMovementProduct(data: DemoData, kind: MovementKind, initialId?: string) {
+export const movementSources = (data: FinancialData, kind: MovementKind) => data.products.filter(p => isMovementProduct(p,kind));
+export const movementDestinations = (data: FinancialData, sourceId: string) => data.products.filter(p => p.id !== sourceId && isMovementProduct(p,'expense'));
+export function defaultMovementProduct(data: FinancialData, kind: MovementKind, initialId?: string) {
   const eligible = movementSources(data,kind);
   return eligible.find(p => p.id === initialId)?.id ?? eligible.find(p => p.id === data.defaultMovementProductId)?.id ?? eligible.find(p => p.type === 'cash')?.id ?? eligible[0]?.id ?? '';
 }
-export function newMovementDraft(data: DemoData, initialId?: string): MovementDraft {
+export function newMovementDraft(data: FinancialData, initialId?: string): MovementDraft {
   return { kind:'expense', productId:defaultMovementProduct(data,'expense',initialId), toId:'', amount:'', name:'', date:moneyDate(), category:'', note:'' };
 }
-export function setDefaultMovementProduct(data: DemoData, productId: string): DemoData {
+export function setDefaultMovementProduct(data: FinancialData, productId: string): FinancialData {
   if (!movementSources(data,'expense').some(p => p.id === productId)) throw new Error('Selecciona un producto activo compatible con gastos en CLP.');
   return { ...data, defaultMovementProductId:productId };
 }
@@ -40,7 +40,7 @@ export interface MovementEdit {
 }
 
 /** Imported financial facts and unpaired/internal or installment records cannot be rebooked manually. */
-export function movementEditContext(data:DemoData,t:Transaction) {
+export function movementEditContext(data:FinancialData,t:Transaction) {
   const internal=isInternalTransfer(t);
   const counterpart=internal?data.transactions.find(m=>m.id===t.counterpartId&&m.counterpartId===t.id):undefined;
   const paired=!!(counterpart&&counterpart.id!==t.id&&counterpart.kind===t.kind&&counterpart.amount.currency===t.amount.currency&&Number.isSafeInteger(t.amount.minor)&&t.amount.minor!==0&&counterpart.amount.minor===-t.amount.minor&&counterpart.productId!==t.productId);
@@ -66,7 +66,7 @@ export function parseMovementMinor(input:string,currency:Currency) {
 }
 
 /** Build a replacement set, leaving original facts and linked record IDs intact. */
-export function buildMovementEdit(data:DemoData,id:string,edit:MovementEdit) {
+export function buildMovementEdit(data:FinancialData,id:string,edit:MovementEdit) {
   const t=data.transactions.find(m=>m.id===id);
   if(!t)throw new Error('El movimiento no está disponible.');
   const name=edit.name.trim(),note=edit.note?.trim()||undefined;

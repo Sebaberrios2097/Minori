@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addBaseCategories, baseCategoryGroups } from '../src/domain/base-categories.ts';
-import { initialFinancialData, emptyFinancialData, createFinancialRepository } from '../src/data/repository.ts';
+import { initialFinancialData, emptyFinancialData, createFinancialRepository } from './support/repository.ts';
 import { isAssignableCategory, isCategoryColor, validateCategoryAssignments } from '../src/domain/categories.ts';
 
 test('el catálogo inicial ofrece categorías y subcategorías compatibles sin movimientos ficticios',()=>{

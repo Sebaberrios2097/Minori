@@ -72,6 +72,6 @@ export interface Commitment {
   id: string; name: string; description?: string; direction: 'payable' | 'receivable';
   categoryId?: string; currency: Currency; type: 'installments' | 'recurring' | 'balance'; schedule?: CommitmentSchedule; dueItems: DueItem[];
 }
-export interface DemoData { defaultMovementProductId?: string; products: FinancialProduct[]; instruments: PaymentInstrument[]; transactions: Transaction[]; categories: Category[]; commitments: Commitment[]; }
+export interface FinancialData { defaultMovementProductId?: string; products: FinancialProduct[]; instruments: PaymentInstrument[]; transactions: Transaction[]; categories: Category[]; commitments: Commitment[]; }
 export interface UserProfile { id: string; name: string; email: string; initials: string; }
 export interface Session { userId: string; expiresAt: number; }

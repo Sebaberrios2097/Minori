@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyFinancialData, createFinancialRepository } from '../src/data/repository.ts';
+import { emptyFinancialData, createFinancialRepository } from './support/repository.ts';
 import { newProductDraft, saveManualProduct } from '../src/domain/products.ts';
 import { datedStatements, hasUndatedStatement, recordCardStatement, statementRows, statementBreakdown, paymentDateStatus, validateStatementHistory } from '../src/domain/card-statements.ts';
 

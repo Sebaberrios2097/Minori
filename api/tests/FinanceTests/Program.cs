@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Microsoft.Extensions.Configuration;
+using Npgsql;
 using Minori.Api.Finance;
 
 var owner=Guid.NewGuid();
@@ -8,6 +10,14 @@ var count=0;
 void Check(bool value,string message){if(!value)throw new Exception(message);count++;}
 void Reject(Func<FinancialData> action,string message){try{action();throw new Exception(message);}catch(FinanceException){count++;}}
 FinancialData Apply(FinanceCommand command)=>FinanceRules.Apply(d,owner,command);
+var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?> {
+    ["DATABASE_URL"] = "postgresql://minori:synthetic%3B%40%3A@private-db:5432/minori"
+}).Build();
+var connection = new NpgsqlConnectionStringBuilder(DatabaseConnection.Resolve(config));
+Check(connection.Host == "private-db" && connection.Database == "minori" && connection.Port == 5432 && connection.Password == "synthetic;@:" && connection.MaxPoolSize == 20, "Render URL translation");
+config["DATABASE_URL"] = null;
+config["ConnectionStrings:Minori"] = "Host=localhost;Database=minori";
+Check(DatabaseConnection.Resolve(config) == "Host=localhost;Database=minori", "Compose connection");
 var cash=d.Products.Single();
 Check(cash.AvailableBalance!.Minor==0&&d.Categories.Length==56,"Initial profile");
 Check(FinanceRules.Initial(other).Products[0].Id!=cash.Id,"Owner ids");

@@ -1,8 +1,8 @@
-.legal-draft {
+.legal-document {
   gap: 18px;
   overflow-wrap: anywhere;
 }
-.legal-draft .legal-lead {
+.legal-document .legal-lead {
   font-size: 14px;
   line-height: 1.7;
 }

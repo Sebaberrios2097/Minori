@@ -6,41 +6,48 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Mvc;
 using Minori.Api.Finance;
 
 namespace Minori.Api.Accounts;
 
 public record RegisterRequest(string? Email, string? Alias, string? Password, string? Confirmation,
-    bool Adult, bool Terms, bool Privacy, bool TestOnly);
-public record LoginRequest(string? Email, string? Password);
+    bool Adult, bool Terms, bool Privacy, string? LegalVersion);
+public record LoginRequest(string? Email, string? Password, bool Terms = false, bool Privacy = false, string? LegalVersion = null);
 public record AliasRequest(string? Alias);
-public record AnalyticsRequest(bool Active);
+public record DeleteRequest(string? Password);
+
 public record Profile(Guid Id, string Name, string Email, string Initials);
 public record Evidence(bool Accepted, string Version, DateTimeOffset RecordedAt);
-public record EvidenceSet(Evidence Adult, Evidence Terms, Evidence Privacy, Evidence TestOnly);
-public record Analytics(bool Active, string Version, DateTimeOffset? RecordedAt);
-public record AccountInfo(Profile Profile, DateTimeOffset CreatedAt, EvidenceSet Evidence, Analytics Analytics);
+public record EvidenceSet(Evidence Adult, Evidence Terms, Evidence Privacy);
+
+public record AccountInfo(Profile Profile, DateTimeOffset CreatedAt, EvidenceSet Evidence);
 public record SessionDto(Guid UserId, long ExpiresAt);
 public record SessionResponse(SessionDto Session, Profile User);
 
 public static partial class AccountEndpoints
 {
+    public const string LegalVersion = "1.0";
     const string CookieName = "minori_session";
     static readonly TimeSpan Lifetime = TimeSpan.FromHours(8);
+    // Limit credential guessing by account as well as by client IP.
+    static readonly PartitionedRateLimiter<string> LoginAttempts = PartitionedRateLimiter.Create<string,string>(
+        email => RateLimitPartition.GetFixedWindowLimiter(email, _ => new FixedWindowRateLimiterOptions
+        { PermitLimit = 8, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     // Use a dummy hash for unknown accounts to avoid skipping password work.
     static readonly Account Dummy = new() { Email = "", Alias = "", PasswordHash = new PasswordHasher<Account>(Microsoft.Extensions.Options.Options.Create(new PasswordHasherOptions { IterationCount = 210_000 })).HashPassword(null!, Convert.ToHexString(RandomNumberGenerator.GetBytes(32))) };
 
     public static void MapAccounts(this WebApplication app)
     {
-        var auth = app.MapGroup("/api/v1/auth").WithTags("Cuenta de prueba");
+        var auth = app.MapGroup("/api/v1/auth").WithTags("Cuenta");
         auth.MapPost("/register", Register).Produces<SessionResponse>().RequireRateLimiting("auth");
         auth.MapPost("/login", Login).Produces<SessionResponse>().RequireRateLimiting("auth");
         auth.MapPost("/logout", Logout);
         auth.MapGet("/session", GetSession).Produces<SessionResponse>();
-        var me = app.MapGroup("/api/v1/account").WithTags("Perfil de prueba");
+        var me = app.MapGroup("/api/v1/account").WithTags("Perfil");
         me.MapGet("/", GetAccount).Produces<AccountInfo>();
         me.MapPatch("/alias", ChangeAlias).Produces<Profile>();
-        me.MapPatch("/analytics", SetAnalytics).Produces<AccountInfo>();
         me.MapDelete("/", DeleteAccount).RequireRateLimiting("auth");
     }
 
@@ -56,9 +63,8 @@ public static partial class AccountEndpoints
             .Select(word => StringInfo.GetNextTextElement(word))).ToUpper(CultureInfo.GetCultureInfo("es-CL")));
 
     static AccountInfo ToInfo(Account a) => new(ToProfile(a), a.CreatedAt,
-        new(new(true, a.AdultVersion, a.CreatedAt), new(true, a.TermsVersion, a.CreatedAt),
-            new(true, a.PrivacyVersion, a.CreatedAt), new(true, a.TestVersion, a.CreatedAt)),
-        new(a.AnalyticsActive, "1", a.AnalyticsRecordedAt));
+        new(new(true, a.AdultVersion, a.CreatedAt), new(true, a.TermsVersion, a.LegalAcceptedAt!.Value),
+            new(true, a.PrivacyVersion, a.LegalAcceptedAt.Value)));
 
     static string HashToken(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
     static CookieOptions Cookie(HttpContext context, DateTimeOffset? expires = null) => new()
@@ -72,11 +78,13 @@ public static partial class AccountEndpoints
         if (!context.Request.Cookies.TryGetValue(CookieName, out var token) || token.Length != 43) return null;
         var hash = HashToken(token);
         var now = DateTimeOffset.UtcNow;
-        return await db.Sessions.Include(s => s.Account).SingleOrDefaultAsync(s => s.TokenHash == hash && s.ExpiresAt > now, ct);
+        return await db.Sessions.Include(s => s.Account).SingleOrDefaultAsync(s => s.TokenHash == hash && s.ExpiresAt > now && s.Account.TermsVersion == LegalVersion && s.Account.PrivacyVersion == LegalVersion && s.Account.LegalAcceptedAt != null, ct);
     }
 
     static async Task<IResult> StartSession(HttpContext context, MinoriDb db, Account account, CancellationToken ct)
     {
+        // Prune expired sessions for this account; they cannot be used for access.
+        await db.Sessions.Where(s => s.AccountId == account.Id && s.ExpiresAt <= DateTimeOffset.UtcNow).ExecuteDeleteAsync(ct);
         var old = await Current(context, db, ct);
         if (old != null) db.Sessions.Remove(old);
         var token = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
@@ -91,12 +99,12 @@ public static partial class AccountEndpoints
     {
         var email = NormalizeEmail(input.Email);
         var alias = (input.Alias ?? "").Trim();
-        if (!input.Adult || !input.Terms || !input.Privacy || !input.TestOnly)
-            return Error("Confirma la mayoría de edad y las condiciones de la prueba.");
-        if (email.Length > 254 || !EmailPattern().IsMatch(email)) return Error("Ingresa un correo válido de prueba.");
+        if (!input.Adult || !input.Terms || !input.Privacy || input.LegalVersion != LegalVersion)
+            return Error("Confirma la mayoría de edad, los términos y la política de privacidad vigentes.");
+        if (email.Length > 254 || !EmailPattern().IsMatch(email)) return Error("Ingresa un correo electrónico válido.");
         if (!ValidAlias(alias)) return Error("El alias debe tener entre 1 y 40 caracteres.");
         if (!ValidPassword(input.Password) || input.Password != input.Confirmation) return Error("La contraseña debe tener entre 12 y 128 caracteres y coincidir con la confirmación.");
-        var account = new Account { Email = email, Alias = alias, PasswordHash = "", CreatedAt = DateTimeOffset.UtcNow };
+        var account = new Account { Email = email, Alias = alias, PasswordHash = "", CreatedAt = DateTimeOffset.UtcNow, TermsVersion = LegalVersion, PrivacyVersion = LegalVersion, LegalAcceptedAt = DateTimeOffset.UtcNow };
         account.PasswordHash = hasher.HashPassword(account, input.Password!);
         db.Accounts.Add(account);
         db.FinancialProfiles.Add(FinanceRules.NewProfile(account.Id));
@@ -109,10 +117,21 @@ public static partial class AccountEndpoints
     {
         if (!ValidPassword(input.Password) || input.Email is null || input.Email.Length > 254) return Results.Unauthorized();
         var email = NormalizeEmail(input.Email);
+        using var attempt = LoginAttempts.AttemptAcquire(email);
+        if (!attempt.IsAcquired) return Error("Demasiados intentos. Intenta nuevamente en un minuto.", 429);
         var account = await db.Accounts.SingleOrDefaultAsync(a => a.Email == email, ct);
         var candidate = account ?? Dummy;
         var verification = hasher.VerifyHashedPassword(candidate, candidate.PasswordHash, input.Password!);
         if (account == null || verification == PasswordVerificationResult.Failed) return Results.Unauthorized();
+        if (account.TermsVersion != LegalVersion || account.PrivacyVersion != LegalVersion || account.LegalAcceptedAt == null)
+        {
+            if (!input.Terms || !input.Privacy || input.LegalVersion != LegalVersion)
+                return Error("Para continuar, lee y acepta los términos y la política de privacidad vigentes.", 428);
+            account.TermsVersion = LegalVersion;
+            account.PrivacyVersion = LegalVersion;
+            account.LegalAcceptedAt = DateTimeOffset.UtcNow;
+            await db.Sessions.Where(s => s.AccountId == account.Id).ExecuteDeleteAsync(ct);
+        }
         if (verification == PasswordVerificationResult.SuccessRehashNeeded) account.PasswordHash = hasher.HashPassword(account, input.Password!);
         return await StartSession(context, db, account, ct);
     }
@@ -151,20 +170,12 @@ public static partial class AccountEndpoints
         return Results.Ok(ToProfile(session.Account));
     }
 
-    static async Task<IResult> SetAnalytics(AnalyticsRequest input, HttpContext context, MinoriDb db, CancellationToken ct)
+    static async Task<IResult> DeleteAccount([FromBody] DeleteRequest input, HttpContext context, MinoriDb db, IPasswordHasher<Account> hasher, CancellationToken ct)
     {
         var session = await Current(context, db, ct);
         if (session == null || !MatchesOwner(context, session)) return Results.Unauthorized();
-        session.Account.AnalyticsActive = input.Active;
-        session.Account.AnalyticsRecordedAt = DateTimeOffset.UtcNow;
-        await db.SaveChangesAsync(ct);
-        return Results.Ok(ToInfo(session.Account));
-    }
-
-    static async Task<IResult> DeleteAccount(HttpContext context, MinoriDb db, CancellationToken ct)
-    {
-        var session = await Current(context, db, ct);
-        if (session == null || !MatchesOwner(context, session)) return Results.Unauthorized();
+        if (!ValidPassword(input.Password) || hasher.VerifyHashedPassword(session.Account, session.Account.PasswordHash, input.Password!) == PasswordVerificationResult.Failed)
+            return Error("La contraseña no es correcta.", 400);
         db.Accounts.Remove(session.Account);
         await db.SaveChangesAsync(ct);
         context.Response.Cookies.Delete(CookieName, Cookie(context));

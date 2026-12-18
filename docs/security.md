@@ -1,5 +1,8 @@
 # Seguridad, sesiones y aislamiento
 
+> **Estado vigente (18-12-2026):** la aplicación utiliza API y PostgreSQL para todas las cuentas y finanzas; frontend y API se sirven desde una imagen Docker. El Blueprint de Render y los documentos legales 1.0 describen la configuración actual. Las secciones de fases previas conservadas abajo son históricas y no describen funcionalidades vigentes cuando discrepan de [despliegue y operación](deployment.md). No hay analítica ni beneficios publicados; la persistencia local financiera está fuera del producto.
+
+
 ## Prototipo actual
 
 Registro local de cuentas ficticias, sin usuarios precargados. Los datos de cuenta y finanzas se guardan en localStorage por ID; la sesión por pestaña en sessionStorage caduca a las ocho horas. PBKDF2-SHA256 de Web Crypto, 600.000 iteraciones y salt individual aleatoria para la clave de prueba, sin texto plano. Requiere HTTPS o localhost. No enviar credenciales a ningún servidor.

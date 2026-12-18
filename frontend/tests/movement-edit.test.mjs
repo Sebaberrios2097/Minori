@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { seedDemoData } from './support/financial-fixtures.ts';
-import { editTransaction } from '../src/data/repository.ts';
+import { editTransaction } from './support/repository.ts';
 import { movementAmountInput, movementEditContext, parseMovementMinor } from '../src/domain/movements.ts';
 
 const product=(data,id)=>data.products.find(p=>p.id===id);

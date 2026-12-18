@@ -1,34 +1,43 @@
 # Minori
 
-Aplicación de finanzas personales. Monorepositorio para el frontend, la API y las reglas del producto. Repositorio de destino: [Sebaberrios2097/Minori](https://github.com/Sebaberrios2097/Minori). La carpeta local preparada el 17-12-2026 no tenía metadatos Git y el acceso de red a GitHub estaba restringido; verificar la vinculación antes del primer commit/push.
+Aplicación web de finanzas personales. Monorepositorio React/TypeScript, ASP.NET Core 10, EF Core y PostgreSQL 18. Frontend y API se compilan en una sola imagen Docker y se sirven desde el mismo origen; los datos de cuenta y finanzas se registran en PostgreSQL.
 
-## Ejecutar Minori en Docker
+## Alojamiento en Render
 
-Requiere Docker Desktop iniciado y PowerShell 7. Desde la raíz:
+`render.yaml` define un Web Service Docker y PostgreSQL administrado, ambos en Virginia (Estados Unidos). El plan web es 0.5c-512mb y la base 0.1c-256mb con 5 GB de almacenamiento. Render inyecta DATABASE_URL interna; la base no admite conexiones externas y el servicio web utiliza HTTPS de Render. La configuración no incluye contraseñas ni requiere publicarlas.
+
+1. Subir el repositorio a GitHub.
+2. En Render, seleccionar **New → Blueprint**, conectar el repositorio y seleccionar la rama que contiene render.yaml.
+3. Revisar nombres, región y costos; aplicar el Blueprint. Se construye la imagen, se ejecuta dotnet /app/Minori.Api.dll --migrate y se inicia el servicio con ASPNETCORE_ENVIRONMENT=Production.
+4. Comprobar que /api/v1/health responde 200, abrir la URL HTTPS asignada y verificar registro, inicio de sesión, movimientos, aislamiento, exportación, cierre y eliminación. Utilizar datos sintéticos en la verificación y eliminar las cuentas creadas.
+
+No se necesita un Static Site independiente, disco persistente del Web Service ni publicar un puerto PostgreSQL. El servicio no importa automáticamente datos del navegador ni de la base local. Consultar [operación y controles](docs/deployment.md).
+
+## Docker local
+
+Con Docker Desktop iniciado y PowerShell 7, desde la raíz:
 
 ```powershell
 pwsh -File api/start.ps1
 ```
 
-Abre **http://127.0.0.1:5090**. Docker construye React y ASP.NET Core, inicia PostgreSQL, aplica las migraciones y sirve la aplicación y la API en el mismo origen. La cuenta y todos los registros financieros de la prueba se guardan en PostgreSQL, no en localStorage. La base se conserva en un volumen privado. No se importan automáticamente cuentas ni registros de las pruebas anteriores del navegador. Solo usar datos inventados y contraseñas de prueba; no publicar el entorno de desarrollo.
+Abre http://127.0.0.1:5090. Compose construye la misma aplicación, aplica migraciones e inicia PostgreSQL en una red privada y volumen persistente. El entorno local utiliza HTTP limitado a loopback y Development para las herramientas de diagnóstico; las funcionalidades, la persistencia y las condiciones 1.0 son las mismas que en la aplicación web. No exponer ese puerto externamente.
 
-Para más detalles, consultar [API y ejecución](api/README.md). Los borradores de privacidad y términos v0.4 no están vigentes. Para verificar el frontend: `npm run test`, `npm run typecheck`, `npm run build` desde frontend.
+## Verificación
 
-## Estructura
-
-- `frontend/`: React + TypeScript + Vite, modelos, cliente API y dominio de interfaz; adaptadores locales anteriores conservados para regresiones.
-- `api/`: ASP.NET Core 10, EF Core y PostgreSQL; cuentas y finanzas de desarrollo en PostgreSQL. Consulta [cómo ejecutar la API](api/README.md).
-- `docs/`: decisiones y reglas del producto.
+Desde frontend: npm run test, npm run typecheck, npm run build. Desde la raíz: dotnet run --project api/tests/FinanceTests y, con Docker iniciado, pwsh -File api/tests/smoke.ps1.
 
 ## Documentación
 
+- [API y ejecución](api/README.md)
+- [Despliegue y operación](docs/deployment.md)
+- [Arquitectura](docs/architecture.md)
 - [Diseño y accesibilidad](docs/design.md)
-- [Arquitectura y convenciones](docs/architecture.md)
-- [Reglas financieras y alcance](docs/financial-rules.md)
+- [Reglas financieras](docs/financial-rules.md)
 - [Integración Okaname](docs/okaname.md)
 - [Seguridad y sesiones](docs/security.md)
-- [Privacidad y cumplimiento](docs/privacy.md)
-- [Borrador de política de privacidad](frontend/src/legal/privacy-policy.md)
-- [Borrador de términos y condiciones](frontend/src/legal/terms-of-use.md)
-- [Plan de implementación](docs/roadmap.md)
-- [Verificación de la entrega](docs/validation.md)
+- [Privacidad](docs/privacy.md)
+- [Política de privacidad v1.0](frontend/src/legal/privacy-policy.md)
+- [Términos y condiciones v1.0](frontend/src/legal/terms-of-use.md)
+- [Roadmap](docs/roadmap.md)
+- [Verificaciones](docs/validation.md)

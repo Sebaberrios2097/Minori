@@ -11,8 +11,8 @@ import privacyUrl from '../legal/privacy-policy.md?url';
 import termsUrl from '../legal/terms-of-use.md?url';
 
 const documents = {
-  privacy: { ...readDraft(privacySource), url: privacyUrl, filename: 'politica-privacidad-minori-v0.4.md' },
-  terms: { ...readDraft(termsSource), url: termsUrl, filename: 'terminos-condiciones-minori-v0.4.md' },
+  privacy: { ...readDraft(privacySource), url: privacyUrl, filename: 'politica-privacidad-minori-v1.0.md' },
+  terms: { ...readDraft(termsSource), url: termsUrl, filename: 'terminos-condiciones-minori-v1.0.md' },
 };
 
 function LegalBlock({ text }: { text: string }) {
@@ -35,7 +35,7 @@ function LegalDocumentBody({ kind, modal = false, otherDocument }: { kind: Legal
     <p className="legal-lead">{document.lead[0]}</p>
     {document.lead.slice(1).map((paragraph, index) => <p key={index}>{paragraph}</p>)}
     <div className="legal-document-actions">
-      <a className="button secondary" href={document.url} download={document.filename}><Download size={17}/> Descargar borrador</a>
+      <a className="button secondary" href={document.url} download={document.filename}><Download size={17}/> Descargar documento</a>
       {otherDocument}
     </div>
     <nav className="legal-index" aria-label="Contenido del documento">
@@ -65,7 +65,7 @@ export function LegalPage({ kind }: { kind: LegalKind }) {
       <Link to="/" className="landing-brand-link" aria-label="Minori, inicio"><Brand/></Link>
       <div><Link className="button secondary" to={back}>Volver</Link><ThemeButton/></div>
     </header>
-    <article className="legal-article panel legal-draft" aria-labelledby="legal-title">
+    <article className="legal-article panel legal-document" aria-labelledby="legal-title">
       <h1 id="legal-title">{documents[kind].title}</h1>
       <LegalDocumentBody kind={kind} otherDocument={<Link className="text-link" to={kind === 'privacy' ? '/terminos' : '/privacidad'} state={location.state}>
         {kind === 'privacy' ? 'Términos y condiciones' : 'Política de privacidad'}
@@ -74,7 +74,7 @@ export function LegalPage({ kind }: { kind: LegalKind }) {
   </main>;
 }
 
-/** Read the same versioned legal draft without leaving the registration form. */
+/** Read the same versioned legal document without leaving the registration form. */
 export function LegalDocumentDialog({ kind, onClose }: { kind: LegalKind; onClose: () => void }) {
   const titleRef = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
@@ -84,9 +84,9 @@ export function LegalDocumentDialog({ kind, onClose }: { kind: LegalKind; onClos
       <h2 ref={titleRef} id={titleId} tabIndex={-1}>{documents[kind].title}</h2>
       <button type="button" className="icon-button" aria-label="Cerrar documento" onClick={()=>close()}><X size={22}/></button>
     </header>
-    <article className="legal-article legal-draft legal-dialog-body" aria-labelledby={titleId}>
+    <article className="legal-article legal-document legal-dialog-body" aria-labelledby={titleId}>
       <LegalDocumentBody kind={kind} modal/>
     </article>
-    <footer className="legal-dialog-footer"><button type="button" className="button secondary" onClick={()=>close()}>Volver al registro</button></footer>
+    <footer className="legal-dialog-footer"><button type="button" className="button secondary" onClick={()=>close()}>Volver</button></footer>
   </dialog>;
 }

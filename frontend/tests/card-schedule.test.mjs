@@ -4,7 +4,7 @@ import { monthlyDate, scheduledCycle, scheduledPayment, upcomingCardClose, sugge
 import { cardCycleEstimates, estimatedPaymentsForMonth } from '../src/domain/card-projections.ts';
 import { recordCardStatement, datedStatements } from '../src/domain/card-statements.ts';
 import { newProductDraft, saveManualProduct } from '../src/domain/products.ts';
-import { emptyFinancialData, createFinancialRepository } from '../src/data/repository.ts';
+import { emptyFinancialData, createFinancialRepository } from './support/repository.ts';
 
 const owner='schedule-test';
 const card=(overrides={})=>({id:'card',name:'Tarjeta ficticia',type:'credit-card',source:'manual',country:'CL',active:true,billingDay:19,paymentDay:5,creditBalances:[{currency:'CLP',limitMinor:200000,usedMinor:50000,availableMinor:150000}],...overrides});

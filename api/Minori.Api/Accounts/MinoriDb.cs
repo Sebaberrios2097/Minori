@@ -11,9 +11,10 @@ public sealed class Account
     public required string PasswordHash { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public string AdultVersion { get; set; } = "1";
-    public string TermsVersion { get; set; } = "0.4";
-    public string PrivacyVersion { get; set; } = "0.4";
-    public string TestVersion { get; set; } = "api-2";
+    public string TermsVersion { get; set; } = AccountEndpoints.LegalVersion;
+    public string PrivacyVersion { get; set; } = AccountEndpoints.LegalVersion;
+    public string? TestVersion { get; set; }
+    public DateTimeOffset? LegalAcceptedAt { get; set; }
     public bool AnalyticsActive { get; set; }
     public DateTimeOffset? AnalyticsRecordedAt { get; set; }
 }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { monthlyCalendar, forecastEntries, forecastTotals, undatedProjectionCandidates, sumMinor } from '../src/domain/cashflow.ts';
-import { emptyFinancialData } from '../src/data/repository.ts';
+import { emptyFinancialData } from './support/repository.ts';
 
 const tx=(id,date,kind,minor,productId='bank',currency='CLP')=>({id,date,kind,amount:{currency,minor},productId,name:'Movimiento ficticio',description:'Prueba',source:'manual'});
 const commitment=(id,direction,date,amountMinor,paidMinor=0,currency='CLP')=>({id,name:'Compromiso ficticio',currency,direction,type:'balance',dueItems:[{id:'item',date,amountMinor,paidMinor}]});
