@@ -1,6 +1,7 @@
 import type { DemoData, FinancialProduct, Transaction } from '../domain/models';
 import { migrateRootAssignments, validateCategoryAssignments } from '../domain/categories.ts';
 import { validateCommitmentSchedule } from '../domain/commitments.ts';
+import { validateProductChanges } from '../domain/products.ts';
 import { buildMovementEdit, movementSources, type MovementEdit } from '../domain/movements.ts';
 
 /** Separate namespace: never import or migrate old demo profiles. */
@@ -61,6 +62,7 @@ export function createFinancialRepository(storage: () => Pick<Storage, 'getItem'
     if (data.products.some(p => (p.type === 'investment' || p.type === 'time-deposit') && !previous.products.some(old => old.id === p.id && old.type === p.type))) {
       throw new Error('Minori no admite inversiones ni depósitos a plazo.');
     }
+    validateProductChanges(data, previous);
     validateCategoryAssignments(data);
     if (data.defaultMovementProductId && !movementSources(data,'expense').some(p=>p.id===data.defaultMovementProductId)) throw new Error('El producto predeterminado no es compatible con gastos en CLP.');
     for (const c of data.commitments) {
@@ -135,7 +137,9 @@ function updateProduct(product: FinancialProduct, transaction: Transaction) {
     const balance = product.creditBalances.find(b => b.currency === amount.currency);
     if (!balance) throw new Error('El producto no posee cupo en esta moneda.');
     const used = balance.usedMinor - amount.minor;
-    if (!Number.isSafeInteger(used) || used < 0 || used > balance.limitMinor) throw new Error('La operación supera los límites del cupo.');
+    // A reduced limit can leave an existing excess. Accept payments and corrections
+    // that reduce it, but do not authorize additional usage beyond available credit.
+    if (!Number.isSafeInteger(used) || used < 0 || used > Math.max(balance.limitMinor, balance.usedMinor)) throw new Error('La operación supera los límites del cupo.');
     balance.usedMinor = used; balance.availableMinor = balance.limitMinor - used;
   } else {
     if (!product.availableBalance || product.availableBalance.currency !== amount.currency) throw new Error('La moneda debe coincidir con la cuenta.');

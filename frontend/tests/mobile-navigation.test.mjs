@@ -4,7 +4,7 @@ import { getMobileNavIndex, MOBILE_NAV_PATHS } from '../src/app/mobile-navigatio
 import { getPaintBlobPath, getPaintFrame, restingPaint } from '../src/app/mobile-navigation-motion.ts';
 
 test('movimientos es el acceso central de los cinco destinos móviles', () => {
-  assert.deepEqual(MOBILE_NAV_PATHS, ['/resumen', '/cuentas', '/movimientos', '/proximamente', '/compromisos']);
+  assert.deepEqual(MOBILE_NAV_PATHS, ['/resumen', '/cuentas', '/movimientos', '/proyeccion', '/compromisos']);
   for (const [index, path] of MOBILE_NAV_PATHS.entries()) assert.equal(getMobileNavIndex(path), index);
 });
 
@@ -17,6 +17,7 @@ test('el detalle de cualquier producto conserva el resaltado de cuentas', () => 
 test('categorías y otros módulos del menú no resaltan un acceso incorrecto', () => {
   for (const path of ['/', '/categorias', '/tarjetas', '/beneficios', '/configuracion', '/login']) assert.equal(getMobileNavIndex(path), -1);
   assert.equal(getMobileNavIndex('/proyecciones'), 3);
+  assert.equal(getMobileNavIndex('/proximamente'), 3);
 });
 
 test('el resaltado reposa como círculo y se estira con la cabeza por delante', () => {

@@ -1,9 +1,10 @@
-import { useState, type FormEvent, type PropsWithChildren } from 'react';
+import { useId, useState, type FormEvent, type PropsWithChildren } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, Download, Eye, EyeOff, LockKeyhole, Moon, ShieldCheck, Sun, UserRound } from 'lucide-react';
 import { useData, useSession, useTheme } from '../app/providers';
 import { deleteLocalAccount, localAccountInfo, setLocalAnalytics } from '../data/local-accounts';
 import { Brand, SideDrawer, ThemeButton } from '../components/ui';
+import { LegalDocumentDialog, type LegalKind } from './legal-page';
 
 function errorMessage(error: unknown) {
   if (error instanceof DOMException) return 'No se pudo completar la operación local. Comprueba que el navegador permite almacenar datos y tiene espacio disponible.';
@@ -57,12 +58,25 @@ export function Login() {
     <p className="auth-switch">¿No tienes una cuenta? <Link className="text-link" to="/registro">Crear cuenta</Link></p>
   </AuthLayout>;
 }
+function LegalConsent({ kind, checked, onChange, onOpen }: { kind: LegalKind; checked: boolean; onChange: (value: boolean) => void; onOpen: () => void }) {
+  const id = useId();
+  const terms = kind === 'terms';
+  return <div className="checkbox-label legal-consent">
+    <input id={id} type="checkbox" required checked={checked} aria-labelledby={id + '-text'} onChange={event => onChange(event.target.checked)}/>
+    <span id={id + '-text'}>
+      <label htmlFor={id}>He leído el </label>
+      <button type="button" className="text-link legal-consent-link" aria-haspopup="dialog" onClick={onOpen}>{terms ? 'borrador de términos y condiciones' : 'borrador de privacidad'}</button>
+      <label htmlFor={id}>{terms ? ' y acepto participar en esta prueba.' : ' y autorizo almacenar los datos ficticios de esta prueba en mi navegador.'}</label>
+    </span>
+  </div>;
+}
 export function Register() {
   const { user, register } = useSession(); const navigate = useNavigate();
   const [adult, setAdult] = useState(false); const [testOnly, setTestOnly] = useState(false);
   const [alias, setAlias] = useState(''); const [email, setEmail] = useState('');
   const [password, setPassword] = useState(''); const [confirmation, setConfirmation] = useState('');
   const [terms, setTerms] = useState(false); const [privacy, setPrivacy] = useState(false);
+  const [legalDocument, setLegalDocument] = useState<LegalKind | null>(null);
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   if (user) return <Navigate to="/resumen" replace/>;
   const submit = async (e: FormEvent) => {
@@ -82,13 +96,14 @@ export function Register() {
         <PasswordField label="Contraseña de prueba" value={password} onChange={setPassword} autoComplete="new-password" registration/>
         <span className="form-help">Mínimo 12 caracteres. No utilices una contraseña que uses en otros servicios.</span>
         <PasswordField label="Confirmar contraseña" value={confirmation} onChange={setConfirmation} autoComplete="new-password" registration/>
-        <label className="checkbox-label"><input type="checkbox" required checked={terms} onChange={e => setTerms(e.target.checked)}/><span>He leído el <Link className="text-link" to="/terminos" target="_blank" rel="noopener">borrador de términos y condiciones</Link> y acepto participar en esta prueba.</span></label>
-        <label className="checkbox-label"><input type="checkbox" required checked={privacy} onChange={e => setPrivacy(e.target.checked)}/><span>He leído el <Link className="text-link" to="/privacidad" target="_blank" rel="noopener">borrador de privacidad</Link> y autorizo almacenar los datos ficticios de esta prueba en mi navegador.</span></label>
+        <LegalConsent kind="terms" checked={terms} onChange={setTerms} onOpen={() => setLegalDocument('terms')}/>
+        <LegalConsent kind="privacy" checked={privacy} onChange={setPrivacy} onOpen={() => setLegalDocument('privacy')}/>
       </>}
       {error && <p className="form-error" role="alert">{error}</p>}
       <button className="button primary login-submit" disabled={busy || !adult || !testOnly}>{busy ? 'Creando cuenta…' : 'Crear cuenta'} <ArrowRight size={18}/></button>
     </form>
     <p className="auth-switch">¿Ya tienes una cuenta? <Link className="text-link" to="/login">Iniciar sesión</Link></p>
+    {legalDocument && <LegalDocumentDialog key={legalDocument} kind={legalDocument} onClose={() => setLegalDocument(null)}/> }
   </AuthLayout>;
 }
 

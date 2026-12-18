@@ -4,6 +4,7 @@ import type { Category, FinancialProduct } from '../domain/models';
 import { categoryPathName } from '../domain/categories';
 import { categoryColor, CategoryIcon } from './category-icons';
 import { productLabel } from '../domain/finance';
+import { productAppearanceProps } from './product-appearance';
 
 export function CategoryPill({ categories, id, onClick, expanded }: { categories: Category[]; id?: string; onClick?: () => void; expanded?: boolean }) {
   const category=categories.find(c=>c.id===id);
@@ -20,7 +21,8 @@ export function ProductGlyph({product}: {product?:FinancialProduct}) {
 
 export function PaymentProductFace({product,defaultSelected=false}: {product:FinancialProduct;defaultSelected?:boolean}) {
   const Icon=product.type==='cash'?Wallet:product.type.startsWith('credit')?CreditCard:Landmark;
-  return <span className={'payment-product-face '+(product.type==='cash'?'cash':product.type.startsWith('credit')?'credit':'depositary')}>
+  const appearance=productAppearanceProps(product.appearance);
+  return <span className={'payment-product-face '+(product.type==='cash'?'cash':product.type.startsWith('credit')?'credit':'depositary')+appearance.className} style={appearance.style}>
     <span className="payment-product-top"><span>{product.institutionName??productLabel[product.type]}</span><Icon size={20} strokeWidth={1.8}/></span>
     <span className="payment-product-name">{product.alias??product.name}</span>
     <span className="payment-product-bottom"><span>{product.last4?'•••• '+product.last4:productLabel[product.type]}</span>{defaultSelected&&<span className="payment-product-default"><Check size={12}/> Predet.</span>}</span>

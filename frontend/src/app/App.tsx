@@ -1,26 +1,30 @@
-import { useLayoutEffect, useState } from 'react';
+import { lazy, Suspense, useLayoutEffect, useState } from 'react';
 import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeftRight, CalendarRange, ChartNoAxesCombined, CreditCard, Landmark, LayoutDashboard, LogOut, Menu, Settings as SettingsIcon, Tag, Tags, Wallet, WalletCards, X } from 'lucide-react';
 import { DataProvider, SessionProvider, ThemeProvider, useData, useSession } from './providers';
 import { Brand, ThemeButton } from '../components/ui';
+import { productAppearanceProps } from '../components/product-appearance';
 import { MobileNavigation } from '../components/mobile-navigation';
 import { Login, Register, Settings } from '../features/auth-privacy';
 import { LegalPage } from '../features/legal-page';
 import { Overview } from '../features/overview';
 import { Landing } from '../features/landing';
-import { Accounts, Commitments, Movements, Projections } from '../features/financial-pages';
+import { Accounts, Commitments, Movements } from '../features/financial-pages';
 import { Categories } from '../features/categories';
-import { AccountDetail, Cards } from '../features/account-detail';
+import { AccountDetail } from '../features/account-detail';
 import { Benefits } from '../features/benefits';
 import { formatMoney, financialProductSections, productPath } from '../domain/finance';
 import type { FinancialProduct } from '../domain/models';
+
+const Projections=lazy(()=>import('../features/projections').then(module=>({default:module.Projections})));
+const Cards=lazy(()=>import('../features/credit-cards').then(module=>({default:module.Cards})));
 
 const nav = [
   { title: 'Resumen', to: '/resumen', icon: LayoutDashboard },
   { title: 'Cuentas', to: '/cuentas', icon: WalletCards },
   { title: 'Movimientos', to: '/movimientos', icon: ArrowLeftRight },
   { title: 'Categorías', to: '/categorias', icon: Tags },
-  { title: 'Próximamente', to: '/proximamente', icon: ChartNoAxesCombined },
+  { title: 'Proyección', to: '/proyeccion', icon: ChartNoAxesCombined },
   { title: 'Compromisos', to: '/compromisos', icon: CalendarRange },
   { title: 'Tarjetas', to: '/tarjetas', icon: CreditCard },
   { title: 'Beneficios', to: '/beneficios', icon: Tag },
@@ -35,9 +39,10 @@ function AccountShortcut({ product, close }: { product: FinancialProduct; close?
   const isCredit = product.type === 'credit-card' || product.type === 'credit-line';
   const credit = isCredit ? product.creditBalances.find(b => b.currency === 'CLP') ?? product.creditBalances[0] : undefined;
   const balance = isCredit ? credit && { minor: credit.availableMinor, currency: credit.currency } : product.availableBalance;
+  const appearance=productAppearanceProps(product.appearance);
   return <NavLink to={productPath(product.id)} onClick={close} className={({ isActive }) => `account-shortcut ${isActive ? 'active' : ''}`}>
-    <span className={`shortcut-icon ${product.type}`} aria-hidden="true"><Icon size={23} strokeWidth={1.7}/></span>
-    <span className="shortcut-text"><strong>{product.alias ?? product.name}</strong><span className="shortcut-balance">{isCredit ? 'Cupo ' : ''}{balance ? formatMoney(balance) : 'no disponible'}</span></span>
+    <span className={`shortcut-icon ${product.type}${appearance.className}`} style={appearance.style} aria-hidden="true"><Icon size={23} strokeWidth={1.7}/></span>
+    <span className="shortcut-text"><strong>{product.alias ?? product.name}</strong><span className={'shortcut-balance'+(isCredit&&credit&&credit.availableMinor<0?' is-over-limit':'')}>{isCredit ? 'Cupo ' : ''}{balance ? formatMoney(balance) : 'no disponible'}</span></span>
   </NavLink>;
 }
 function AccountNavigation({ close }: { close?: () => void }) {
@@ -77,4 +82,4 @@ function PublicPageScroll() {
   }, [pathname, hash]);
   return null;
 }
-export default function App() { return <ThemeProvider><SessionProvider><BrowserRouter><PublicPageScroll/><Routes><Route path="/" element={<Landing/>}/><Route path="/login" element={<Login/>}/><Route path="/registro" element={<Register/>}/><Route path="/privacidad" element={<LegalPage kind="privacy"/>}/><Route path="/terminos" element={<LegalPage kind="terms"/>}/><Route element={<Authenticated/>}><Route path="resumen" element={<Overview/>}/><Route path="cuentas" element={<Accounts/>}/><Route path="cuentas/:productId" element={<AccountDetail/>}/><Route path="tarjetas" element={<Cards/>}/><Route path="movimientos" element={<Movements/>}/><Route path="compromisos" element={<Commitments/>}/><Route path="categorias" element={<Categories/>}/><Route path="proximamente" element={<Projections/>}/><Route path="proyecciones" element={<Navigate to="/proximamente" replace/>}/><Route path="beneficios" element={<Benefits/>}/><Route path="configuracion" element={<Settings/>}/></Route><Route path="*" element={<Navigate to="/" replace/>}/></Routes></BrowserRouter></SessionProvider></ThemeProvider>; }
+export default function App() { return <ThemeProvider><SessionProvider><BrowserRouter><PublicPageScroll/><Routes><Route path="/" element={<Landing/>}/><Route path="/login" element={<Login/>}/><Route path="/registro" element={<Register/>}/><Route path="/privacidad" element={<LegalPage kind="privacy"/>}/><Route path="/terminos" element={<LegalPage kind="terms"/>}/><Route element={<Authenticated/>}><Route path="resumen" element={<Overview/>}/><Route path="cuentas" element={<Accounts/>}/><Route path="cuentas/:productId" element={<AccountDetail/>}/><Route path="tarjetas" element={<Suspense fallback={<div className="panel detail-missing" role="status">Cargando estados de cuenta...</div>}><Cards/></Suspense>}/><Route path="movimientos" element={<Movements/>}/><Route path="compromisos" element={<Commitments/>}/><Route path="categorias" element={<Categories/>}/><Route path="proyeccion" element={<Suspense fallback={<div className="panel detail-missing" role="status">Cargando proyección...</div>}><Projections/></Suspense>}/><Route path="proximamente" element={<Navigate to="/proyeccion" replace/>}/><Route path="proyecciones" element={<Navigate to="/proyeccion" replace/>}/><Route path="beneficios" element={<Benefits/>}/><Route path="configuracion" element={<Settings/>}/></Route><Route path="*" element={<Navigate to="/" replace/>}/></Routes></BrowserRouter></SessionProvider></ThemeProvider>; }

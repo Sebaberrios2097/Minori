@@ -8,7 +8,7 @@ const destinations = {
   '/resumen': { title: 'Resumen', icon: LayoutDashboard },
   '/cuentas': { title: 'Cuentas', icon: WalletCards },
   '/movimientos': { title: 'Movimientos', icon: ArrowLeftRight },
-  '/proximamente': { title: 'Próximamente', icon: ChartNoAxesCombined },
+  '/proyeccion': { title: 'Proyección', icon: ChartNoAxesCombined },
   '/compromisos': { title: 'Compromisos', icon: CalendarRange },
 };
 

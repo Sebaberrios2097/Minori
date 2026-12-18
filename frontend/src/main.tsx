@@ -10,5 +10,8 @@ import './styles/movements.css';
 import './styles/theme-transition.css';
 import './styles/landing.css';
 import './styles/legal.css';
+import './styles/products.css';
+import './styles/card-statements.css';
+import './styles/projections.css';
 
 createRoot(document.getElementById('root')!).render(<StrictMode><App/></StrictMode>);

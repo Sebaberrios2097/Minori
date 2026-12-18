@@ -4,8 +4,13 @@ export type Money = { minor: number; currency: Currency };
 export type ProductType = 'depositary' | 'credit-card' | 'credit-line' | 'cash' | 'investment' | 'time-deposit' | 'other';
 export type AccountKind = 'checking' | 'sight' | 'savings' | 'wallet' | 'other';
 export type ProductSource = 'manual' | 'okaname';
+/** Available is the signed difference limit - used; a negative value represents excess usage. */
 export type CreditBalance = { currency: Currency; limitMinor: number; usedMinor: number; availableMinor: number };
-export type ProductAppearance = { artUrl?: string; logoUrl?: string; backgroundColor?: string; accentColor?: string; textColor?: string };
+export type CardPattern = 'solid' | 'rings' | 'diagonal' | 'wave' | 'grid' | 'dots' | 'facets' | 'aurora' | 'dragon' | 'japan';
+export type ProductAppearance = { artUrl?: string; logoUrl?: string; backgroundColor?: string; accentColor?: string; textColor?: string; pattern?: CardPattern };
+export type CreditStatementAmount = { currency: Currency; billedMinor: number; minimumPaymentMinor?: number };
+/** A manually recorded statement, uniquely identified by its closing date on one card. */
+export type CreditStatement = { billingDate: string; dueDate?: string; amounts: CreditStatementAmount[] };
 export interface FinancialProduct {
   id: string;
   name: string;
@@ -19,7 +24,19 @@ export interface FinancialProduct {
   cardBrand?: 'VISA' | 'MASTERCARD' | 'AMEX' | 'UNKNOWN';
   availableBalance?: Money;
   creditBalances: CreditBalance[];
+  /** A credit line may belong to one active deposit account of the same owner. */
+  linkedDepositAccountId?: string;
+  /** Nominal monthly days, independent from actual statement dates. */
+  billingDay?: number;
+  paymentDay?: number;
   nextBillingDate?: string;
+  lastBillingDate?: string;
+  paymentDueDate?: string;
+  /** Optional reported payment date for the next billing cycle, not the last statement. */
+  nextPaymentDueDate?: string;
+  statementAmounts?: CreditStatementAmount[];
+  /** Earlier dated statements; the latest capture remains in the existing billing fields. */
+  statementHistory?: CreditStatement[];
   source: ProductSource;
   observedAt?: string;
   balanceQuality?: 'reported' | 'calculated' | 'unknown';

@@ -1,0 +1,202 @@
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { ArrowLeftRight, Check, ChevronLeft, ChevronRight, CreditCard, Landmark, Palette, PencilLine, Wallet, X } from 'lucide-react';
+import { useData } from '../app/providers';
+import { ProductCard, SideDrawer } from '../components/ui';
+import { InlineSelect } from '../components/inline-select';
+import { InstitutionSelect } from '../components/institution-select';
+import { productAppearanceProps } from '../components/product-appearance';
+import { formatMoney, productLabel } from '../domain/finance';
+import { isCommitmentDate } from '../domain/commitments';
+import { hasCardSchedule } from '../domain/card-schedule';
+import { accountKinds, cardBrands, cardPatterns, isCreditProduct, newProductDraft, parseProductAmount, productPalettes, saveManualProduct, setDraftInternational, type CreditDraft, type ProductDraft } from '../domain/products';
+import type { AccountKind, CardPattern, Currency, FinancialProduct, ProductAppearance, ProductType } from '../domain/models';
+
+const types = [
+  {type:'depositary',label:'Cuenta de depósito',icon:Landmark},
+  {type:'credit-card',label:'Tarjeta de crédito',icon:CreditCard},
+  {type:'credit-line',label:'Línea de crédito',icon:ArrowLeftRight},
+  {type:'other',label:'Otro producto',icon:Wallet},
+] as const;
+const monthlyDayOptions=[{value:'',label:'Sin configurar'},...Array.from({length:31},(_,i)=>({value:String(i+1),label:'Día '+(i+1)}))];
+export function AmountRow({label,value,onChange,currency,placeholder='0',optional=false}: {label:string;value:string;onChange:(value:string)=>void;currency:Currency;placeholder?:string;optional?:boolean}) {
+  return <label className="product-editor-row amount-editor-row">
+    <span>{label}{optional&&<small> (opcional)</small>}</span>
+    <span className="inline-amount"><input aria-label={label+' '+currency} type="text" inputMode={currency==='CLP'?'numeric':'decimal'} maxLength={24} value={value} onChange={e=>onChange(e.target.value)} placeholder={placeholder} required={!optional}/><small>{currency}</small></span>
+  </label>;
+}
+export function DateRow({label,value,onChange,required=false}: {label:string;value:string;onChange:(value:string)=>void;required?:boolean}) {
+  return <label className="product-editor-row date-editor-row"><span>{label}</span><input aria-label={label} type="date" required={required} value={value} onChange={e=>onChange(e.target.value)}/></label>;
+}
+function EditorSection({title,children,action}: {title:string;children:ReactNode;action?:ReactNode}) {
+  return <section className="product-editor-section"><header><h3>{title}</h3>{action}</header>{children}</section>;
+}
+function safeMinor(value:string,currency:Currency) {
+  try{return parseProductAmount(value,currency,'Monto');}catch{return undefined;}
+}
+function CreditEditor({value,onChange}: {value:CreditDraft;onChange:(patch:Partial<CreditDraft>)=>void}) {
+  const limit=safeMinor(value.limit,value.currency),used=safeMinor(value.used,value.currency);
+  const available=limit!==undefined&&used!==undefined?limit-used:undefined;
+  const exceeded=available!==undefined&&available<0;
+  return <div className="credit-editor-block">
+    <h4 className="credit-editor-heading">{value.currency==='CLP'?'Cupo nacional':value.currency==='USD'?'Cupo internacional':'Cupo '+value.currency}<span className="badge">{value.currency}</span></h4>
+    <div className="product-editor-fields">
+      <AmountRow label="Cupo total" currency={value.currency} value={value.limit} onChange={limit=>onChange({limit})}/>
+      <AmountRow label="Cupo utilizado" currency={value.currency} value={value.used} onChange={used=>onChange({used})}/>
+      <div className={'product-editor-row credit-available'+(exceeded?' is-over-limit':'')}><span>Disponible</span><strong>{available===undefined?'-':formatMoney({minor:available,currency:value.currency})}</strong></div>
+    </div>
+    {exceeded&&<p className="credit-excess-notice">Cupo excedido en <strong>{formatMoney({minor:-available!,currency:value.currency})}</strong>. Puedes guardar este estado.</p>}
+  </div>;
+}
+function PatternCarousel({appearance,selected,onChange}: {appearance:ProductAppearance;selected?:CardPattern;onChange:(pattern:CardPattern)=>void}) {
+  const rail=useRef<HTMLDivElement>(null);
+  const railId=useId();
+  const [edges,setEdges]=useState({previous:false,next:true});
+  const updateEdges=()=>{
+    const el=rail.current;
+    if(!el)return;
+    const previous=el.scrollLeft>2,next=el.scrollLeft+el.clientWidth<el.scrollWidth-2;
+    setEdges(old=>old.previous===previous&&old.next===next?old:{previous,next});
+  };
+  const reveal=(el:HTMLDivElement,button:HTMLButtonElement)=>{
+    const bounds=el.getBoundingClientRect(),item=button.getBoundingClientRect();
+    const left=item.left-bounds.left-4,right=item.right-bounds.right+4;
+    if(left<0)el.scrollLeft+=left;
+    else if(right>0)el.scrollLeft+=right;
+  };
+  useEffect(()=>{
+    const el=rail.current;
+    if(!el)return;
+    const observer=new ResizeObserver(updateEdges);
+    observer.observe(el);
+    updateEdges();
+    return ()=>observer.disconnect();
+  },[]);
+  useEffect(()=>{
+    const frame=requestAnimationFrame(()=>{
+      const el=rail.current,button=el?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]');
+      if(el&&button)reveal(el,button);
+      updateEdges();
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[selected]);
+  const scroll=(direction:number)=>{
+    const el=rail.current,button=el?.querySelector('button');
+    if(!el||!button)return;
+    const gap=parseFloat(getComputedStyle(el).columnGap)||0;
+    el.scrollBy({left:direction*(button.getBoundingClientRect().width+gap),behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+  };
+  return <div className="product-pattern-carousel">
+    <button className="icon-button product-pattern-arrow" type="button" aria-label="Diseños anteriores" aria-controls={railId} disabled={!edges.previous} onClick={()=>scroll(-1)}><ChevronLeft size={19} aria-hidden="true"/></button>
+    <div className="product-design-pattern-rail" id={railId} ref={rail} role="group" aria-label="Estilo de tarjeta" onScroll={updateEdges} onKeyDown={event=>{
+      if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+      const buttons=Array.from(event.currentTarget.querySelectorAll('button'));
+      const index=buttons.indexOf(event.target as HTMLButtonElement);
+      if(index<0)return;
+      event.preventDefault();
+      const next=event.key==='Home'?0:event.key==='End'?buttons.length-1:Math.max(0,Math.min(buttons.length-1,index+(event.key==='ArrowRight'?1:-1)));
+      buttons[next]?.focus({preventScroll:true});
+      if(buttons[next])reveal(event.currentTarget,buttons[next]);
+    }}>
+      {cardPatterns.map(p=>{
+        const visual=productAppearanceProps({...appearance,pattern:p.key});
+        const isSelected=selected===p.key;
+        return <button key={p.key} type="button" aria-pressed={isSelected} onClick={()=>onChange(p.key)}>
+          <span className={'design-pattern-swatch payment-product-face'+visual.className} style={visual.style} aria-hidden="true"/>
+          <span>{p.label}</span>{isSelected&&<Check size={14} className="design-pattern-check" aria-hidden="true"/>}
+        </button>;
+      })}
+    </div>
+    <button className="icon-button product-pattern-arrow" type="button" aria-label="Diseños siguientes" aria-controls={railId} disabled={!edges.next} onClick={()=>scroll(1)}><ChevronRight size={19} aria-hidden="true"/></button>
+  </div>;
+}
+
+function AppearanceEditor({appearance,onChange,preview}: {appearance?:ProductAppearance;onChange:(value:ProductAppearance|undefined)=>void;preview:ReactNode}) {
+  const active=appearance?.backgroundColor;
+  const current=appearance??{backgroundColor:productPalettes[0].background,accentColor:productPalettes[0].accent,pattern:'rings' as CardPattern};
+  const customize=(patch:Partial<ProductAppearance>)=>onChange({...current,...patch});
+  return <EditorSection title="Personalizar diseño" action={active&&<button type="button" className="text-link" onClick={()=>onChange(undefined)}><X size={14}/> Restablecer</button>}>
+    <section className="product-design-preview" aria-label="Vista previa del producto">{preview}</section>
+    <div className="design-palettes" role="group" aria-label="Paletas de color">
+      <button type="button" title="Diseño estándar" aria-label="Diseño estándar" aria-pressed={!active} className="design-standard" onClick={()=>onChange(undefined)}><Palette size={19}/>{!active&&<Check size={14}/>}</button>
+      {productPalettes.map(p=><button key={p.label} type="button" className="design-palette" title={p.label} aria-label={p.label} aria-pressed={active===p.background} style={{background:p.background,borderColor:p.accent}} onClick={()=>customize({backgroundColor:p.background,accentColor:p.accent})}>{active===p.background&&<Check size={19}/>}</button>)}
+    </div>
+    {active&&<>
+      <div className="design-colors">
+        <label><span>Fondo</span><input aria-label="Color de fondo" type="color" value={active} onChange={e=>customize({backgroundColor:e.target.value.toUpperCase()})}/></label>
+        <label><span>Acento</span><input aria-label="Color de acento" type="color" value={appearance?.accentColor??'#FC7A26'} onChange={e=>customize({accentColor:e.target.value.toUpperCase()})}/></label>
+      </div>
+    </>}
+    <PatternCarousel appearance={current} selected={active?(appearance?.pattern??'rings'):undefined} onChange={pattern=>customize({pattern})}/>
+  </EditorSection>;
+}
+
+export function AccountForm({ onClose, product, initialType='depositary' }: { onClose:()=>void; product?:FinancialProduct; initialType?:ProductType }) {
+  const { data, update }=useData();
+  const [draft,setDraft]=useState(()=>newProductDraft(product,initialType));
+  const [error,setError]=useState('');
+  const credit=isCreditProduct(draft),card=draft.type==='credit-card',cash=draft.type==='cash';
+  const change=(patch:Partial<ProductDraft>)=>{setDraft(d=>({...d,...patch}));setError('');};
+  const changeCredit=(currency:Currency,patch:Partial<CreditDraft>)=>{setDraft(d=>({...d,credits:d.credits.map(b=>b.currency===currency?{...b,...patch}:b)}));setError('');};
+  const changeType=(type:ProductType)=>{setDraft(d=>({...newProductDraft(undefined,type),name:d.name,alias:d.alias,institutionName:d.institutionName,institutionCode:d.institutionCode,last4:d.last4,appearance:d.appearance}));setError('');};
+  const depositAccounts=data.products.filter(p=>p.active&&p.type==='depositary');
+  const balanceCurrency=product?.availableBalance?.currency??'CLP';
+  const previewMinor=safeMinor(draft.balance,balanceCurrency);
+  const preview:FinancialProduct={
+    id:'preview',name:draft.name.trim()||'Nombre del producto',alias:draft.alias.trim()||undefined,institutionName:draft.institutionName.trim()||undefined,
+    country:'CL',type:draft.type,accountKind:draft.accountKind,cardBrand:card?draft.cardBrand:undefined,last4:draft.last4||undefined,
+    availableBalance:!credit&&previewMinor!==undefined?{minor:previewMinor,currency:balanceCurrency}:undefined,
+    paymentDueDate:card&&isCommitmentDate(draft.paymentDueDate)?draft.paymentDueDate:undefined,
+    creditBalances:credit?draft.credits.flatMap(b=>{
+      const limit=safeMinor(b.limit,b.currency),used=safeMinor(b.used,b.currency);
+      return limit!==undefined&&used!==undefined?[{currency:b.currency,limitMinor:limit,usedMinor:used,availableMinor:limit-used}]:[];
+    }):[],source:'manual',active:true,appearance:draft.appearance,
+  };
+  const linked=depositAccounts.find(p=>p.id===draft.linkedDepositAccountId);
+  const submit=(e:FormEvent)=>{
+    e.preventDefault();
+    try{update(d=>saveManualProduct(d,draft,product?.id??crypto.randomUUID(),!!product));onClose();}
+    catch(err){setError(err instanceof Error?err.message:'No se pudo guardar el producto.');}
+  };
+  return <SideDrawer title={product?'Editar producto financiero':'Agregar producto financiero'} onClose={onClose}>
+    <form className="form-stack product-editor" onSubmit={submit}>
+      {!product?<div className="product-type-options" role="group" aria-label="Tipo de producto financiero">{types.map(({type,label,icon:Icon})=><button key={type} type="button" aria-pressed={draft.type===type} onClick={()=>changeType(type)}><Icon size={22}/><span>{label}</span>{draft.type===type&&<Check size={15} className="product-type-check"/>}</button>)}</div>:<span className="product-editor-type"><span className="badge">{productLabel[product.type]}</span>{cash&&<small>El efectivo es permanente; su saldo cambia mediante movimientos.</small>}</span>}
+      <EditorSection title="Identificación">
+        <div className="product-editor-fields account-identity-fields">
+          {!cash&&<label className="product-editor-text"><PencilLine size={18} aria-hidden="true"/><input aria-label="Nombre del producto" required maxLength={70} placeholder="Nombre del producto" value={draft.name} onChange={e=>change({name:e.target.value})}/></label>}
+          <label className="product-editor-text"><PencilLine size={18} aria-hidden="true"/><input aria-label="Alias del producto (opcional)" maxLength={40} placeholder="Alias (opcional)" value={draft.alias} onChange={e=>change({alias:e.target.value})}/></label>
+          {!cash&&<>
+            <InstitutionSelect name={draft.institutionName} code={draft.institutionCode} onChange={selection=>change(selection)}/>
+            <label className="product-editor-text"><CreditCard size={18} aria-hidden="true"/><input aria-label="Últimos cuatro dígitos (opcional)" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} placeholder="Últimos 4 dígitos (opcional)" value={draft.last4} onChange={e=>change({last4:e.target.value.replace(/\D/g,'')})}/></label>
+          </>}
+          {draft.type==='depositary'&&<InlineSelect label="Clase de cuenta" value={draft.accountKind} options={Object.entries(accountKinds).map(([key,label])=>({value:key as AccountKind,label}))} onChange={accountKind=>change({accountKind})}/>}
+        </div>
+        {card&&<div className="product-design-patterns" role="group" aria-label="Marca de tarjeta">{cardBrands.map(brand=><button type="button" key={brand} aria-pressed={draft.cardBrand===brand} onClick={()=>change({cardBrand:brand})}>{brand==='UNKNOWN'?'Sin marca':brand==='MASTERCARD'?'Mastercard':brand==='AMEX'?'Amex':'Visa'}</button>)}</div>}
+      </EditorSection>
+      {draft.type==='credit-line'&&<EditorSection title="Cuenta de depósito vinculada">
+        <div className="linked-account-choices" role="group" aria-label="Cuenta de depósito vinculada">
+          <button type="button" aria-pressed={!draft.linkedDepositAccountId} onClick={()=>change({linkedDepositAccountId:''})}><span>Sin vincular</span>{!draft.linkedDepositAccountId&&<Check size={18}/>}</button>
+          {depositAccounts.map(account=><button key={account.id} type="button" aria-pressed={draft.linkedDepositAccountId===account.id} onClick={()=>change({linkedDepositAccountId:account.id})}><Landmark size={19}/><span><strong>{account.alias??account.name}</strong>{account.institutionName&&<small>{account.institutionName}</small>}</span>{draft.linkedDepositAccountId===account.id&&<Check size={18}/>}</button>)}
+        </div>
+        {!depositAccounts.length&&<p className="form-help">Agrega una cuenta de depósito para poder vincularla.</p>}
+        <p className="form-help">La vinculación no suma el cupo a tu saldo ni realiza pagos automáticamente.</p>
+      </EditorSection>}
+      {credit?<EditorSection title="Cupos">
+        {draft.credits.map(b=><CreditEditor key={b.currency} value={b} onChange={patch=>changeCredit(b.currency,patch)}/>)}
+        {card&&<label className="checkbox-label international-toggle"><input type="checkbox" checked={draft.credits.some(b=>b.currency==='USD')} onChange={e=>{setDraft(d=>setDraftInternational(d,e.target.checked));setError('');}}/> Tiene cupo internacional (USD)</label>}
+        {product&&<p className="form-help">Los cupos se actualizan con los movimientos; corregirlos aquí cambia los valores actuales, no el historial.</p>}
+      </EditorSection>:!cash&&<EditorSection title="Saldo"><div className="product-editor-fields"><AmountRow label={product?'Saldo actual':'Saldo inicial'} currency={balanceCurrency} value={draft.balance} onChange={balance=>change({balance})}/></div>{product&&<p className="form-help">Editar el saldo corrige el valor actual sin agregar movimientos históricos.</p>}</EditorSection>}
+      {card&&<EditorSection title="Facturación y pago">
+        <div className="product-editor-fields">
+          <InlineSelect label="Día de facturación" value={draft.billingDay} options={monthlyDayOptions} onChange={billingDay=>change({billingDay,nextBillingDate:'',nextPaymentDueDate:''})}/>
+          <InlineSelect label="Día de pago" value={draft.paymentDay} options={monthlyDayOptions} onChange={paymentDay=>change({paymentDay,nextBillingDate:'',nextPaymentDueDate:''})}/>
+        </div>
+        {product&&!hasCardSchedule(product)&&(draft.billingDay||draft.paymentDay)&&<p className="form-help">Revisa los días sugeridos a partir de las fechas anteriores antes de guardarlos.</p>}
+        <p className="form-help">Minori calculará los ciclos cada mes. Si el día de pago es anterior al de facturación, el pago se proyectará para el mes siguiente. Registra y corrige los estados reales en Tarjetas.</p>
+      </EditorSection>}
+      <AppearanceEditor appearance={draft.appearance} onChange={appearance=>change({appearance})} preview={<ProductCard product={preview} association={linked?'Vinculada a '+(linked.alias??linked.name):undefined} preview/>}/>
+      {error&&<p className="form-error" role="alert">{error}</p>}
+      <p className="form-help">No ingreses números completos de tarjetas, CVV ni datos bancarios reales.</p>
+      <div className="drawer-actions"><button type="button" className="button secondary" onClick={onClose}>Cancelar</button><button className="button primary" type="submit">{product?'Guardar cambios':'Agregar producto'}</button></div>
+    </form>
+  </SideDrawer>;
+}

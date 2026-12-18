@@ -8,7 +8,8 @@
 - [x] Panel mensual, navegación, productos con cuentas y tarjetas/cupos, movimientos, compromisos, categorías y proyecciones de prueba.
 - [x] Registro manual de prueba de productos, movimientos simples y transferencias pareadas, categoría y compromiso de un vencimiento.
 - [x] Directorio de cuentas, tarjetas, líneas y efectivo en el sidebar; páginas de detalle por producto y vista Tarjetas. Inversiones excluidas.
-- [x] Categorías y subcategorías administrables, consolidación mensual de gastos y proyección de compromisos en Próximamente.
+- [x] Categorías y subcategorías administrables, consolidación mensual de gastos y proyección de compromisos en Proyección.
+- [x] Calendario mensual recurrente de tarjeta, estimación de ciclos por mes de pago, ajuste de meses cortos, excepciones en estados de cuenta y exclusión de tarjetas; conciliación y calendarios bancarios verificados pendientes.
 - [x] Beneficios de demostración filtrados por día y compatibilidad de productos, mediante contrato independiente; fuente real pendiente de confirmación.
 - [x] Vistas públicas de términos/privacidad en borrador, switch de consentimiento opcional ficticio, exportación y restablecimiento del demo.
 - [x] Landing pública con identidad de Minori, presentación de funcionalidades, acceso al entorno de demostración y enlaces legales provisionales.
@@ -31,6 +32,9 @@
 - [x] Cuentas ficticias creadas desde cero, declaración 18+, aceptación de borradores v0.3 y sesión local.
 - [x] Finanzas persistentes en localStorage, perfil vacío (efectivo base de $0), separación funcional por ID, exportación, reset y eliminación local.
 - [ ] Autenticación segura, recuperación, sincronización, protección de finanzas y verificación de derechos reales: bloqueo de publicación con datos reales.
+
+- [x] Alta/edición manual de productos, estrella predeterminada en cards, personalización visual y asociación de líneas a cuentas de depósito. Cupos CLP/USD, fechas y montos facturados/pago mínimo manuales de tarjetas; ciclos y conciliación de estados de cuenta automáticos pendientes.
+- [x] Módulo Tarjetas orientado a facturación: estados de cuenta manuales por cierre, historial, filtro mensual, total por moneda, fechas de pago y próximos cierres informados. Pendientes: facturación y conciliación bancaria automáticas, mora y bloqueos confirmados.
 
 ## API y dominio completo (pendiente)
 
