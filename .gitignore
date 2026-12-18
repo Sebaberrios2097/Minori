@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.vite/
+.env
+.env.*
+!.env.example
+*.user
+*.suo
+bin/
+obj/
+.vs/
+coverage/
+*.log
+*.local

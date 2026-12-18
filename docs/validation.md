@@ -1,0 +1,32 @@
+# Verificación de la entrega inicial (17-12-2026)
+
+## Realizada
+
+- `npm install --package-lock-only --offline --ignore-scripts --no-audit --no-fund`: lockfile generado con paquetes públicos locales disponibles, sin petición a red. Instalación limpia con `npm ci` pendiente de conexión a registro.
+- `npm run test`: 9 pruebas exitosas (0 fallos), disponibles en `frontend/tests/`. Incluyen origen del disponible, cupos, transferencias y pagos de tarjeta, compromisos mensuales, rechazo atómico, aislamiento de conjuntos ficticios, monedas y contrastes de pares de tokens de texto.
+- `npm run build`: TypeScript estricto y compilación Vite exitosa.
+- Revisión posterior del 17-12-2026: `npm run test` pasa 16/16 (0 fallos) después de agregar el efectivo base permanente, la separación de grupos de productos y la transición circular entre temas. Las pruebas nuevas comprueban el aprovisionamiento a saldo cero por usuario, la regularización del efectivo anterior, el rechazo de eliminación, desactivación, cambio de tipo y duplicación, la actualización de saldo y la cobertura geométrica del círculo en escritorio y móvil. `npm run build` pasa nuevamente. La animación requiere todavía revisión visual en navegador.
+- Ampliación del 17-12-2026: `npm run test` pasa 22/22, incluidas agregación mensual y jerarquía de categorías, actividad de producto por moneda/mes, compatibilidad y vigencia de beneficios ficticios y exclusión de inversiones. TypeScript y Vite compilan correctamente. El puerto 5173 estaba ocupado al intentar iniciar Vite, pero la conexión al servicio local desde el entorno de ejecución no fue posible. No se pudo efectuar una revisión visual interactiva de los nuevos módulos. No se ha conectado Okaname ni verificado la disponibilidad de su catálogo de promociones.
+- Navegación móvil: `npm run test` pasa 25/25, incluyendo el orden de cinco accesos, la selección de Cuentas en rutas de detalle y la desactivación del resaltado en módulos complementarios. `npm run build` y TypeScript pasan. La fluidez visual del indicador y el ajuste del menú en dispositivos móviles aún requieren revisión en navegador.
+- Navegación móvil con botones circulares y resaltado elástico: `npm run test` pasa 27/27. Las pruebas adicionales verifican la forma circular en reposo, el estiramiento limitado de la cola, el regreso exacto a la posición final y el cambio de dirección sin geometría inválida. TypeScript y la compilación Vite pasan. Validación estética de la curva y la deformación pendiente en navegador.
+- Selectores y resúmenes de categorías: `npm run test` pasa 31/31. Se verifican el nombre de subcategoría sin prefijo en el selector, la elección de la principal completa, la agregación exacta de gastos directos o por ruta y la equivalencia del total consolidado sin duplicaciones. TypeScript y Vite pasan. Revisión visual de los nuevos controles pendiente.
+
+## Pendiente
+
+- El servidor Vite informó que estaba listo; la conexión a `127.0.0.1:5173` fue rechazada o agotó el tiempo de espera en el entorno de ejecución y su navegador, de modo que no se efectuó una comprobación visual interactiva ni de navegación login/logout en navegador. Probar desde una terminal local sin esas restricciones.
+- Inspección responsive en escritorio/móvil, auditoría completa de accesibilidad (los tests de contraste no son certificación), pruebas E2E de navegación, manejo de errores, controles y persistencia. Pruebas de autorización backend todavía no aplican.
+- Vincular carpeta local con el repositorio GitHub indicado: no era un repo Git al inspeccionarla, y `git ls-remote` no pudo resolver `github.com`; no se realizó commit ni push.
+
+Para revisar: `cd frontend`, `npm ci` si faltan dependencias, `npm run dev`. Abrir la URL local indicada, seleccionar Alex o Sofía, usar los datos de prueba y confirmar que la demostración no es para información real. Probar tema claro/oscuro y las vistas públicas sin sesión. Si el puerto está ocupado utilizar la URL que indique Vite.
+
+- Categorías (17-12-2026): catálogo Lucide con selector buscable, colores personalizados y barras jerárquicas. Verificadas 36 pruebas, incluyendo rechazo de categorías principales en movimientos y compromisos, migración idempotente y conservación de importes y colores. TypeScript y Vite correctos. Pendiente revisión visual interactiva en navegadores claro/oscuro y móvil; la validación de servidor se implementará con la API.
+
+- Edición de movimientos (17-12-2026): 52/52 pruebas exitosas, incluidas ocho nuevas para cambios descriptivos, diferencias de saldo, fechas, cambio de cuenta/tipo, transferencia vinculada, pago de crédito, rechazos atómicos, conservación de hechos importados y precisión por moneda. TypeScript y Vite compilan correctamente. Pendiente inspección interactiva de la edición, alturas y desplazamiento independiente en navegador, en ambos temas y tamaños de pantalla.
+
+- Directorio lateral: 54/54 pruebas exitosas, incluidas dos nuevas que verifican orden, separación de tarjetas de crédito y líneas, pertenencia de cada producto, efectivo base y exclusión de grupos vacíos, inversiones y productos inactivos. TypeScript y compilación Vite correctos. Pendiente revisión visual de miniaturas y ancho en claro/oscuro y pantallas estrechas.
+
+- Catálogo de cuentas: 55/55 pruebas exitosas. Agrupación común con el sidebar y selector predeterminado; se comprueba el orden y la conservación de los cuatro grupos del catálogo aun cuando no existan tarjetas o líneas. TypeScript y Vite correctos. Pendiente revisión visual en navegador.
+
+- Landing pública (17-12-2026): las 55 pruebas pasan, incluida la comprobación de la nueva ruta `/resumen` en la navegación móvil y de que la raíz pública no activa un módulo de la app. `npm run typecheck` y `npm run build` correctos. Se inició Vite en 127.0.0.1:5181 y tanto la petición local como la navegación en el navegador agotaron el tiempo de espera; queda pendiente comprobar visualmente ambos temas, la adaptación móvil y los flujos de entrada y retorno desde las páginas públicas.
+
+- Animaciones de la landing: pasan 57/57 pruebas, incluidas las entradas de una sola vez, foco inmediato, limpieza del observador, fallback sin IntersectionObserver y preferencia de movimiento reducido. TypeScript y Vite compilan correctamente. El intento de conexión local al puerto 5182 vuelve a agotar el tiempo de espera; pendiente revisar visualmente la fluidez, curva y giro de la figura, pausado y entradas en ambos temas y tamaños de pantalla.

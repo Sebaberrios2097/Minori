@@ -1,0 +1,224 @@
+/* A native accessible dialog styled as a right-side drawer. */
+.side-drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0;
+  width: min(520px, 100vw);
+  max-width: none;
+  height: 100vh;
+  height: 100dvh;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--border);
+  border-radius: 17px 0 0 17px;
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: -12px 0 48px #140b2648;
+  overflow: hidden;
+}
+.side-drawer[open] {
+  display: flex;
+  flex-direction: column;
+  animation: side-drawer-enter 240ms cubic-bezier(.2,.7,.2,1);
+}
+.side-drawer::backdrop {
+  background: #140b267d;
+  animation: side-drawer-shade-in 240ms ease;
+}
+.side-drawer-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 17px 20px 16px 24px;
+  border-bottom: 1px solid var(--border);
+}
+.side-drawer-header h2 {
+  margin: 0;
+  min-width: 0;
+  font-size: 20px;
+  overflow-wrap: anywhere;
+}
+.side-drawer-header .icon-button { flex: none; }
+.side-drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-top: 14px;
+}
+.side-drawer .form-stack {
+  min-height: 100%;
+  padding: 4px 24px 0;
+}
+.side-drawer .segmented-field { margin: 0; border: 0; padding: 0; min-width: 0; }
+.side-drawer .segmented-field legend { font-size: 13px; font-weight: 750; margin-bottom: 10px; color: var(--text); letter-spacing: -.015em; }
+.side-drawer .segmented {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(84px, 100%), 1fr));
+  padding: 0;
+  gap: 9px;
+  background: transparent;
+}
+.side-drawer .segmented button {
+  min-width: 0;
+  min-height: 85px;
+  padding: 11px 12px 12px;
+  border: 1px solid var(--segment-border);
+  border-radius: 13px;
+  background: var(--surface-subtle);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 650;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: stretch;
+  gap: 10px;
+  text-align: left;
+  transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease, transform 180ms ease, box-shadow 180ms ease;
+}
+.side-drawer .segmented button:not(.selected):hover { background: var(--brand-tint); border-color: var(--brand-text); transform: translateY(-1px); }
+.side-drawer .segmented button.selected,
+.side-drawer .segmented button[aria-pressed='true'] {
+  background: linear-gradient(145deg, var(--brand) 0%, var(--brand-dark) 100%);
+  color: var(--segment-on-active);
+  border-color: var(--brand-text);
+  box-shadow: 0 4px 12px #5720b329, inset 0 1px 0 #ffffff24;
+  font-weight: 750;
+}
+.segmented-choice-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 4px; }
+.segmented-choice-icon { display: grid; place-items: center; width: 33px; height: 33px; flex: none; border-radius: 11px; background: var(--brand-tint); color: var(--brand-text); }
+.segmented-choice-icon--expense { background: var(--expense-tint); color: var(--expense-text); }
+.segmented-choice-icon--income { background: var(--income-tint); color: var(--income-text); }
+.segmented-choice-check { display: grid; place-items: center; width: 17px; height: 17px; flex: none; border-radius: 50%; border: 1px solid var(--segment-border); color: transparent; transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease; }
+.segmented-choice-label { line-height: 1.2; overflow-wrap: anywhere; }
+.segmented-choice button.selected .segmented-choice-icon { background: #ffffff20; color: var(--segment-on-active); }
+.segmented-choice button.selected .segmented-choice-check { background: var(--segment-on-active); color: var(--brand); border-color: var(--segment-on-active); }
+.segmented-choice button:active { transform: scale(.985); }
+.side-drawer .drawer-actions {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-top: auto;
+  padding: 14px 0 max(16px, env(safe-area-inset-bottom));
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+.side-drawer .detail-block { padding-bottom: max(24px, env(safe-area-inset-bottom)); }
+
+@keyframes side-drawer-enter {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+@keyframes side-drawer-shade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (max-width: 560px) {
+  .side-drawer { width: 100%; border-left: 0; border-radius: 0; }
+  .side-drawer-header { padding: max(13px, env(safe-area-inset-top)) 15px 13px; }
+  .side-drawer .form-stack { padding-inline: 16px; }
+  .side-drawer .detail-block { padding-inline: 16px; }
+  .side-drawer .drawer-actions > .button { flex: 1; }
+  .side-drawer .segmented { gap: 7px; }
+  .side-drawer .segmented button { font-size: 12px; padding: 9px 8px 11px; }
+  .segmented-choice-icon { width: 30px; height: 30px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .side-drawer[open], .side-drawer::backdrop { animation: none; }
+  .side-drawer .segmented button, .segmented-choice-check { transition: none; }
+  .side-drawer .segmented button:hover, .side-drawer .segmented button:active { transform: none; }
+}
+
+/* Commitment details: a compact calendar column and readable financial information. */
+.commitment-detail { gap: 18px; }
+.commitment-detail > .badge { justify-self: start; }
+.commitment-detail-summary {
+  display: grid;
+  gap: 15px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  border-radius: 15px;
+}
+.commitment-detail-main { display: grid; gap: 5px; }
+.commitment-detail-main > span { color: var(--muted); font-size: 13px; font-weight: 550; }
+.commitment-detail-main > strong { font-size: clamp(26px, 5.5vw, 32px); line-height: 1.16; letter-spacing: -.045em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.commitment-detail-totals, .commitment-due-amounts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(110px, 100%), 1fr));
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+}
+.commitment-detail-totals { border-top: 1px solid var(--border); padding-top: 13px; }
+.commitment-detail-totals > div, .commitment-due-amounts > div { min-width: 0; }
+.commitment-detail-totals dt, .commitment-due-amounts dt { font-size: 12px; color: var(--muted); font-weight: 550; margin-bottom: 4px; }
+.commitment-detail-totals dd, .commitment-due-amounts dd { color: var(--text); font-size: 16px; font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; margin: 0; overflow-wrap: anywhere; }
+.commitment-detail .commitment-paid-amount { color: var(--brand-text); }
+.commitment-detail-obligations { min-width: 0; display: grid; gap: 12px; }
+.commitment-detail-obligations > h3 { font-size: 16px; }
+.commitment-due-list { display: grid; gap: 10px; }
+.commitment-due-card {
+  display: grid;
+  grid-template-columns: clamp(68px, 20%, 88px) minmax(0, 1fr);
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  overflow: hidden;
+  background: var(--surface);
+}
+.commitment-due-date {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 13px 4px;
+  text-align: center;
+  color: var(--brand-text);
+  background: var(--surface-subtle);
+  border-right: 1px solid var(--border);
+}
+.commitment-date-label { font-size: 11px; font-weight: 650; color: var(--muted); }
+.commitment-due-date time { display: grid; justify-items: center; gap: 3px; line-height: 1.08; }
+.commitment-due-date time strong { font-size: 28px; line-height: 1; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.commitment-due-date time span { font-size: 13px; font-weight: 700; text-transform: capitalize; }
+.commitment-due-date time small { color: var(--muted); font-size: 11px; font-weight: 550; }
+.commitment-undated-label { font-size: 12px; line-height: 1.25; }
+.commitment-due-body { display: grid; gap: 13px; min-width: 0; padding: 14px; }
+.commitment-due-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 8px; min-width: 0; }
+.commitment-due-total { display: grid; gap: 4px; min-width: 0; }
+.commitment-due-total > span { font-size: 12px; color: var(--muted); font-weight: 550; }
+.commitment-due-total > strong { font-size: 23px; line-height: 1.15; letter-spacing: -.035em; font-weight: 750; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.commitment-due-status { flex: none; font-size: 11px; line-height: 1.3; font-weight: 650; border: 1px solid var(--border); border-radius: 6px; padding: 4px 7px; background: var(--surface-subtle); color: var(--muted); }
+.commitment-due-status.is-partial { background: var(--brand-tint); color: var(--brand-text); border-color: transparent; }
+.commitment-due-status.is-settled { background: var(--income-tint); color: var(--income-text); border-color: transparent; }
+.commitment-due-progress { height: 6px; border-radius: 5px; overflow: hidden; background: var(--surface-subtle); border: 1px solid var(--border); }
+.commitment-due-progress > span { display: block; height: 100%; border-radius: 5px; background: var(--brand-text); }
+@media (max-width: 380px) {
+  .commitment-due-card { grid-template-columns: 63px minmax(0, 1fr); }
+  .commitment-due-body { padding: 11px; gap: 10px; }
+  .commitment-due-total > strong { font-size: 20px; }
+  .commitment-due-amounts { gap: 9px; grid-template-columns: repeat(auto-fit, minmax(min(80px, 100%), 1fr)); }
+}
+
+.commitment-schedule-fields { display: grid; gap: 13px; padding: 14px; border: 1px solid var(--border); border-radius: 13px; margin: 0; min-width: 0; }
+.commitment-schedule-fields legend { padding-inline: 5px; font-size: 13px; font-weight: 700; color: var(--text); }
+.commitment-schedule-preview { display: grid; gap: 12px; padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-subtle); }
+.commitment-schedule-preview > div { display: grid; gap: 4px; }
+.commitment-schedule-preview span,.commitment-schedule-preview dt { color: var(--muted); font-size: 12px; }
+.commitment-schedule-preview strong { font-size: 23px; line-height: 1.1; letter-spacing: -.035em; overflow-wrap: anywhere; }
+.commitment-schedule-preview dl { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(105px,100%),1fr)); gap: 10px; margin: 0; padding-top: 10px; border-top: 1px solid var(--border); }
+.commitment-schedule-preview dl>div { min-width: 0; }
+.commitment-schedule-preview dd { margin: 3px 0 0; font-size: 14px; font-weight: 650; color: var(--text); overflow-wrap: anywhere; }
+.commitment-plan-summary { padding: 12px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 10px; color: var(--muted); font-size: 12px; }
+.commitment-plan-summary strong { color: var(--text); font-size: 13px; }
+.commitment-plan-summary svg { color: var(--brand-text); flex: none; }
