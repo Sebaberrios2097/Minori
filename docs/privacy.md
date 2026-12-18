@@ -1,7 +1,20 @@
 # Privacidad y protección de datos — Chile
 
-> **Estado vigente (18-12-2026):** la aplicación utiliza API y PostgreSQL para todas las cuentas y finanzas; frontend y API se sirven desde una imagen Docker. El Blueprint de Render y los documentos legales 1.0 describen la configuración actual. Las secciones de fases previas conservadas abajo son históricas y no describen funcionalidades vigentes cuando discrepan de [despliegue y operación](deployment.md). No hay analítica ni beneficios publicados; la persistencia local financiera está fuera del producto.
+> **Estado vigente (18-12-2026):** la aplicación utiliza API y PostgreSQL para todas las cuentas y finanzas; frontend y API se sirven desde una imagen Docker. El Blueprint de Render describe la configuración; los documentos y flujos legales 1.0 se conservan suspendidos durante el uso privado (ver [reactivación](privacy.md)). Las secciones de fases previas conservadas abajo son históricas y no describen funcionalidades vigentes cuando discrepan de [despliegue y operación](deployment.md). No hay analítica ni beneficios publicados; la persistencia local financiera está fuera del producto.
 
+
+## Suspensión temporal para uso privado (18-12-2026)
+
+Por decisión del titular, Minori se utilizará de forma privada. Se comentan los enlaces, rutas, diálogos, casillas y validaciones de términos, privacidad, consentimiento y declaración de mayoría de edad en el frontend y API. Los Markdown v1.0, sus estilos, el esquema de cuenta y las migraciones se conservan: no se sirven los documentos ni se registra una aceptación ficticia. No se cambia el aislamiento por propietario, la autenticación, las contraseñas, las sesiones, la persistencia ni las operaciones de administración de datos (exportar, restablecer y eliminar). No se trata de una evaluación jurídica ni sustituye controles de acceso a un despliegue privado.
+
+**Antes de publicar o dar acceso a terceros:**
+
+1. Revisar y actualizar los documentos y los tratamientos realmente implementados, y completar las verificaciones legales, técnicas y operativas pendientes.
+2. Reactivar de forma coordinada los bloques comentados de App, auth-privacy, landing, legal-page, main, providers, account-api y AccountEndpoints/Program; restaurar el contrato y sus pruebas.
+3. Conservar las evidencias antiguas intactas. Para cuentas creadas durante la suspensión (versiones vacías y fecha de aceptación nula), solicitar declaraciones y consentimientos explícitos y fechados, incluyendo la mayoría de edad; adaptar también el flujo de renovación para registrar esa declaración en su fecha real, sin utilizar la de creación de cuenta como evidencia. No rellenar versiones retroactivamente.
+4. Verificar que la sesión y los endpoints solo permitan el acceso conforme al contrato reactivado, incluidas cuentas nuevas y anteriores; validar indexación, publicación de documentos, seguridad, solicitudes y respaldos. Hasta entonces mantener el servicio bajo acceso privado: publicar en un hosting accesible por Internet no restringe por sí solo el registro.
+
+El contenido siguiente preserva las decisiones y requisitos anteriores como referencia para la reactivación, no como condiciones activas.
 
 **Estado histórico de las fases anteriores:** requisitos internos y borradores. El 18-12-2026 el titular confirmó que será el responsable a título personal y autorizó incorporar su nombre legal y un correo provisional en los borradores públicos del prototipo. El contacto definitivo, los datos exigibles del proveedor, las condiciones reales, el texto y las bases de licitud deberán validarse antes de publicar. Una casilla o una política no demuestran por sí solas cumplimiento.
 

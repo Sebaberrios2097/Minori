@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
 using Minori.Api.Finance;
+using Minori.Api.Accounts;
 
 var owner=Guid.NewGuid();
 var other=Guid.NewGuid();
@@ -19,6 +20,8 @@ Check(connection.GssEncryptionMode == GssEncryptionMode.Disable && connection.Ss
 config["DATABASE_URL"] = null;
 config["ConnectionStrings:Minori"] = "Host=localhost;Database=minori";
 Check(DatabaseConnection.Resolve(config) == "Host=localhost;Database=minori", "Compose connection");
+var privateAccount = new Account { Email = "synthetic@example.invalid", Alias = "Semilla", PasswordHash = "" };
+Check(privateAccount.AdultVersion == "" && privateAccount.TermsVersion == "" && privateAccount.PrivacyVersion == "" && privateAccount.LegalAcceptedAt is null && !privateAccount.AnalyticsActive, "Private accounts have no fabricated legal evidence");
 var cash=d.Products.Single();
 Check(cash.AvailableBalance!.Minor==0&&d.Categories.Length==56,"Initial profile");
 Check(FinanceRules.Initial(other).Products[0].Id!=cash.Id,"Owner ids");

@@ -1,6 +1,6 @@
 # Arquitectura y convenciones
 
-> **Estado vigente (18-12-2026):** la aplicación utiliza API y PostgreSQL para todas las cuentas y finanzas; frontend y API se sirven desde una imagen Docker. El Blueprint de Render y los documentos legales 1.0 describen la configuración actual. Las secciones de fases previas conservadas abajo son históricas y no describen funcionalidades vigentes cuando discrepan de [despliegue y operación](deployment.md). No hay analítica ni beneficios publicados; la persistencia local financiera está fuera del producto.
+> **Estado vigente (18-12-2026):** la aplicación utiliza API y PostgreSQL para todas las cuentas y finanzas; frontend y API se sirven desde una imagen Docker. El Blueprint de Render describe la configuración; los documentos y flujos legales 1.0 se conservan suspendidos durante el uso privado (ver [reactivación](privacy.md)). Las secciones de fases previas conservadas abajo son históricas y no describen funcionalidades vigentes cuando discrepan de [despliegue y operación](deployment.md). No hay analítica ni beneficios publicados; la persistencia local financiera está fuera del producto.
 
 
 ## Monorepositorio
@@ -11,7 +11,11 @@
 
 Separar dominio, servicios de datos, componentes compartidos, módulos funcionales y estilos. No poner credenciales en el navegador, código, Git ni ejemplos. El frontend no solicitará directamente datos bancarios. APIs bajo `/api`, autenticadas, versionadas y documentadas con OpenAPI; generar tipos cuando el contrato esté disponible. Usar mismo origen para interfaz y API en producción, o evaluar CORS/CSRF según arquitectura. El backend valida autorización y constituye la fuente de verdad de los cálculos en los recursos sincronizados; los cálculos del prototipo son solo para ilustración. Para el almacenamiento local real deberá existir un dominio fiable con las mismas reglas financieras y pruebas de equivalencia con los contratos del servidor.
 
+<!-- Descripción de rutas anterior a la suspensión legal:
 La ruta raíz `/` es la presentación pública de Minori; `/registro`, `/login`, `/terminos` y `/privacidad` siguen accesibles sin sesión. El resumen de la aplicación pasa a `/resumen` y, junto a los demás módulos, permanece bajo el guard de sesión local de prueba y el proveedor de datos por usuario. La landing reutiliza el contexto de tema y marca existente, pero sus ejemplos visuales son constantes ficticias independientes de los perfiles y del repositorio de datos. Sus llamadas a la acción llevan al login o al resumen si la sesión local está activa. No se habilita autenticación de producción ni indexación pública del prototipo.
+-->
+
+La ruta raíz `/` conserva la landing, `/registro` y `/login` son accesibles sin sesión; el resto de módulos usa la sesión de API. Durante el uso privado se comentan `/terminos` y `/privacidad` y sus importaciones, por lo que no se publican los documentos. El registro usa alias, correo, contraseña y confirmación; el login solo correo y contraseña. Las columnas legales se preservan sin completar valores ficticios y no se exponen evidencias en el perfil. Se conserva el mismo origen, la autorización y el aislamiento. Ver [reactivación](privacy.md).
 
 ## Decisiones de arquitectura de Fase 1 (17-12-2026)
 

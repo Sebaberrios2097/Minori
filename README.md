@@ -2,6 +2,8 @@
 
 Aplicación web de finanzas personales. Monorepositorio React/TypeScript, ASP.NET Core 10, EF Core y PostgreSQL 18. Frontend y API se compilan en una sola imagen Docker y se sirven desde el mismo origen; los datos de cuenta y finanzas se registran en PostgreSQL.
 
+> **Uso privado:** los flujos legales (mayoría de edad, términos, política de privacidad y consentimientos) están suspendidos temporalmente en frontend y API; se conserva su código, documentación y esquema. No se generan aceptaciones implícitas. No habilitar acceso público a esta versión. Ver [reactivación](docs/privacy.md).
+
 ## Alojamiento en Render
 
 `render.yaml` define un Web Service Docker y PostgreSQL administrado, ambos en Virginia (Estados Unidos). El plan web es 0.5c-512mb y la base 0.1c-256mb con 5 GB de almacenamiento. Render inyecta DATABASE_URL interna; la base no admite conexiones externas y el servicio web utiliza HTTPS de Render. La configuración no incluye contraseñas ni requiere publicarlas.
@@ -23,7 +25,7 @@ Con Docker Desktop iniciado y PowerShell 7, desde la raíz:
 pwsh -File api/start.ps1
 ```
 
-Abre http://127.0.0.1:5090. Compose construye la misma aplicación, aplica migraciones e inicia PostgreSQL en una red privada y volumen persistente. El entorno local utiliza HTTP limitado a loopback y Development para las herramientas de diagnóstico; las funcionalidades, la persistencia y las condiciones 1.0 son las mismas que en la aplicación web. No exponer ese puerto externamente.
+Abre http://127.0.0.1:5090. Compose construye la misma aplicación, aplica migraciones e inicia PostgreSQL en una red privada y volumen persistente. El entorno local utiliza HTTP limitado a loopback y Development para las herramientas de diagnóstico; las funcionalidades y la persistencia son las mismas que en la aplicación web, con los flujos legales suspendidos. No exponer ese puerto externamente.
 
 ## Verificación
 

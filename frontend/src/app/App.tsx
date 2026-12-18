@@ -7,7 +7,8 @@ import { Brand, ThemeButton } from '../components/ui';
 import { productAppearanceProps } from '../components/product-appearance';
 import { MobileNavigation } from '../components/mobile-navigation';
 import { Login, Register, Settings } from '../features/auth-privacy';
-import { LegalPage } from '../features/legal-page';
+// Uso privado: las rutas legales y sus documentos no se incluyen en la aplicación.
+// import { LegalPage } from '../features/legal-page';
 import { Overview } from '../features/overview';
 import { Landing } from '../features/landing';
 import { Accounts, Commitments, Movements } from '../features/financial-pages';
@@ -74,7 +75,7 @@ function Shell() {
   </div>;
 }
 function Authenticated() { const { user, loading } = useSession(); if (loading) return <main className="legal-page" role="status">Comprobando sesión...</main>; if (!user) return <Navigate to="/login" replace/>; return <DataProvider key={user.id} userId={user.id}><Shell/></DataProvider>; }
-const publicPaths = new Set(['/', '/login', '/registro', '/privacidad', '/terminos']);
+const publicPaths = new Set(['/', '/login', '/registro' /* , '/privacidad', '/terminos' */]);
 function PublicPageScroll() {
   const { pathname, hash } = useLocation();
   useLayoutEffect(() => {
@@ -86,4 +87,4 @@ function PublicPageScroll() {
   }, [pathname, hash]);
   return null;
 }
-export default function App() { return <ThemeProvider><SessionProvider><BrowserRouter><PublicPageScroll/><Routes><Route path="/" element={<Landing/>}/><Route path="/login" element={<Login/>}/><Route path="/registro" element={<Register/>}/><Route path="/privacidad" element={<LegalPage kind="privacy"/>}/><Route path="/terminos" element={<LegalPage kind="terms"/>}/><Route element={<Authenticated/>}><Route path="resumen" element={<Overview/>}/><Route path="cuentas" element={<Accounts/>}/><Route path="cuentas/:productId" element={<AccountDetail/>}/><Route path="tarjetas" element={<Suspense fallback={<div className="panel detail-missing" role="status">Cargando estados de cuenta...</div>}><Cards/></Suspense>}/><Route path="movimientos" element={<Movements/>}/><Route path="calendario" element={<Suspense fallback={<div className="panel detail-missing" role="status">Cargando calendario...</div>}><Calendar/></Suspense>}/><Route path="compromisos" element={<Commitments/>}/><Route path="categorias" element={<Categories/>}/><Route path="proyeccion" element={<Suspense fallback={<div className="panel detail-missing" role="status">Cargando proyección...</div>}><Projections/></Suspense>}/><Route path="proximamente" element={<Navigate to="/proyeccion" replace/>}/><Route path="proyecciones" element={<Navigate to="/proyeccion" replace/>}/><Route path="beneficios" element={<Navigate to="/resumen" replace/>}/><Route path="configuracion" element={<Settings/>}/></Route><Route path="*" element={<Navigate to="/" replace/>}/></Routes></BrowserRouter></SessionProvider></ThemeProvider>; }
+export default function App() { return <ThemeProvider><SessionProvider><BrowserRouter><PublicPageScroll/><Routes><Route path="/" element={<Landing/>}/><Route path="/login" element={<Login/>}/><Route path="/registro" element={<Register/>}/>{/* <Route path="/privacidad" element={<LegalPage kind="privacy"/>}/><Route path="/terminos" element={<LegalPage kind="terms"/>}/> */}<Route element={<Authenticated/>}><Route path="resumen" element={<Overview/>}/><Route path="cuentas" element={<Accounts/>}/><Route path="cuentas/:productId" element={<AccountDetail/>}/><Route path="tarjetas" element={<Suspense fallback={<div className="panel detail-missing" role="status">Cargando estados de cuenta...</div>}><Cards/></Suspense>}/><Route path="movimientos" element={<Movements/>}/><Route path="calendario" element={<Suspense fallback={<div className="panel detail-missing" role="status">Cargando calendario...</div>}><Calendar/></Suspense>}/><Route path="compromisos" element={<Commitments/>}/><Route path="categorias" element={<Categories/>}/><Route path="proyeccion" element={<Suspense fallback={<div className="panel detail-missing" role="status">Cargando proyección...</div>}><Projections/></Suspense>}/><Route path="proximamente" element={<Navigate to="/proyeccion" replace/>}/><Route path="proyecciones" element={<Navigate to="/proyeccion" replace/>}/><Route path="beneficios" element={<Navigate to="/resumen" replace/>}/><Route path="configuracion" element={<Settings/>}/></Route><Route path="*" element={<Navigate to="/" replace/>}/></Routes></BrowserRouter></SessionProvider></ThemeProvider>; }

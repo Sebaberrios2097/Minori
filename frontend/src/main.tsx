@@ -9,7 +9,7 @@ import './styles/side-drawer.css';
 import './styles/movements.css';
 import './styles/theme-transition.css';
 import './styles/landing.css';
-import './styles/legal.css';
+// import './styles/legal.css'; // Uso privado: estilos de documentos legales suspendidos.
 import './styles/products.css';
 import './styles/card-statements.css';
 import './styles/projections.css';

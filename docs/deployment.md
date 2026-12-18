@@ -1,5 +1,7 @@
 # Despliegue y operación de Minori
 
+> **Estado actual: uso privado.** No exponer esta versión a terceros. Las referencias al flujo legal 1.0 de este documento son requisitos para reactivar antes de publicar; actualmente están suspendidos. El Blueprint sin controles de acceso adicionales deja la aplicación accesible en Internet. Ver [privacidad y reactivación](privacy.md).
+
 ## Render
 
 El Blueprint en la raíz es la configuración de infraestructura: Web Service Docker en plan 0.5c-512mb, una instancia, PostgreSQL 18 administrado en plan 0.1c-256mb, 5 GB, ambos en Virginia (EE.UU.), acceso externo a Postgres deshabilitado. La región es una decisión de configuración inicial, no una medición de latencia ni una validación jurídica de transferencias. Cambiar la región antes de crear servicios requiere actualizar el Blueprint y la información de privacidad. Revisar costos y capacidad en el Dashboard.

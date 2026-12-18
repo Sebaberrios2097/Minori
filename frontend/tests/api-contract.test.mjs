@@ -35,6 +35,7 @@ test('el cliente envía comandos versionados con propietario esperado y cookie d
   assert.equal(await accountApi.session(),null);
 });
 
+/* Uso privado: prueba del contrato de aceptación anterior.
 test('el registro usa la versión vigente y el inicio permite aceptar las condiciones con credenciales', async t => {
   const original = globalThis.fetch;
   t.after(() => { globalThis.fetch = original; });
@@ -54,4 +55,23 @@ test('el registro usa la versión vigente y el inicio permite aceptar las condic
   assert.deepEqual(JSON.parse(calls[1][1].body),{email:'synthetic@example.invalid',password:'synthetic-password',...acceptance});
   assert.equal(JSON.parse(calls[2][1].body).legalVersion,'1.0');
   assert.equal('testOnly' in JSON.parse(calls[2][1].body), false);
+});
+*/
+
+test('el alta y el login privados solo envían credenciales y datos de perfil', async t => {
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  const calls = [];
+  globalThis.fetch = async (url, options) => {
+    calls.push([url, options]);
+    return new Response(JSON.stringify({user:{id:'synthetic'},session:{userId:'synthetic',expiresAt:9999999999999}}), {status:200});
+  };
+  const credentials = {email:'synthetic@example.invalid', password:'synthetic-password'};
+  const registration = {...credentials, alias:'Usuario', confirmation:credentials.password};
+  await accountApi.login(credentials.email, credentials.password);
+  await accountApi.register(registration);
+  assert.equal(calls[0][0], '/api/v1/auth/login');
+  assert.equal(calls[1][0], '/api/v1/auth/register');
+  assert.deepEqual(JSON.parse(calls[0][1].body), credentials);
+  assert.deepEqual(JSON.parse(calls[1][1].body), registration);
 });

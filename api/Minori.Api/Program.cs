@@ -106,7 +106,7 @@ app.Use(async (context, next) =>
     context.Response.Headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
     if (!app.Environment.IsDevelopment()) context.Response.Headers["Strict-Transport-Security"] = "max-age=31536000";
     // The public landing page can be indexed; account pages must not be.
-    if (context.Request.Path != "/" && context.Request.Path != "/privacidad" && context.Request.Path != "/terminos")
+    if (context.Request.Path != "/" /* && context.Request.Path != "/privacidad" && context.Request.Path != "/terminos" */)
         context.Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
     await next();
 });
@@ -137,7 +137,7 @@ app.MapAccounts();
 app.MapFinance();
 app.UseDefaultFiles();
 var contentTypes = new FileExtensionContentTypeProvider();
-contentTypes.Mappings[".md"] = "text/markdown";
+// contentTypes.Mappings[".md"] = "text/markdown"; // Descargas legales suspendidas.
 app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = contentTypes, OnPrepareResponse = ctx =>
 {
     ctx.Context.Response.Headers.CacheControl = ctx.File.Name == "index.html" ? "no-cache" : "public, max-age=3600";

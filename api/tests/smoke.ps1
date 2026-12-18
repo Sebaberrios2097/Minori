@@ -16,16 +16,22 @@ function Call($method, $path, $session, $status, $body = $null, $owner = '', $cs
 }
 $id = [guid]::NewGuid().ToString('N')
 $password = 'Test-only-' + $id
-$registration = @{email="test-a-$id@example.invalid"; alias="Cuenta A"; password=$password; confirmation=$password; adult=$true; terms=$true; privacy=$true; legalVersion="1.0"}
+# Uso privado: contrato anterior suspendido.
+# $registration = @{email="test-a-$id@example.invalid"; alias="Cuenta A"; password=$password; confirmation=$password; adult=$true; terms=$true; privacy=$true; legalVersion="1.0"}
+$registration = @{email="test-a-$id@example.invalid"; alias="Cuenta A"; password=$password; confirmation=$password}
 $other = $registration.Clone(); $other.email = "test-b-$id@example.invalid"; $other.alias = 'Cuenta B'
 $ownerA = ''; $ownerB = ''
 try {
     $null = Call GET /health $anonymous 200
     $null = Call GET /auth/session $anonymous 401
     $null = Call POST /auth/register $anonymous 403 $registration '' $false
+    <#
     $invalid = $registration.Clone(); $invalid.adult = $false
     $null = Call POST /auth/register $anonymous 400 $invalid
     $invalid = $registration.Clone(); $invalid.legalVersion = "0.4"
+    $null = Call POST /auth/register $anonymous 400 $invalid
+    #>
+    $invalid = $registration.Clone(); $invalid.confirmation = "No-coincide-123"
     $null = Call POST /auth/register $anonymous 400 $invalid
     $ownerA = (Call POST /auth/register $a 200 $registration).user.id
     $ownerB = (Call POST /auth/register $b 200 $other).user.id
@@ -36,6 +42,7 @@ try {
     $null = Call PATCH /account/alias $a 200 @{alias='Alias A actualizado'} $ownerA
     $info = Call GET /account $a 200 $null $ownerA
     if ($info.profile.name -ne 'Alias A actualizado' -or $info.PSObject.Properties.Name -contains 'passwordHash') { throw 'Unexpected profile' }
+    if ($info.PSObject.Properties.Name -contains 'evidence') { throw 'Legal evidence must not be exposed in private mode' }
     $infoB = Call GET /account $b 200 $null $ownerB
     if ($infoB.profile.name -ne 'Cuenta B') { throw 'Owner isolation failed' }
     $initial = Call GET /finance $a 200 $null $ownerA

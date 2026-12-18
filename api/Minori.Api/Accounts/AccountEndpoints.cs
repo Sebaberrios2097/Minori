@@ -12,23 +12,30 @@ using Minori.Api.Finance;
 
 namespace Minori.Api.Accounts;
 
+/* Uso privado: contrato legal suspendido.
 public record RegisterRequest(string? Email, string? Alias, string? Password, string? Confirmation,
     bool Adult, bool Terms, bool Privacy, string? LegalVersion);
 public record LoginRequest(string? Email, string? Password, bool Terms = false, bool Privacy = false, string? LegalVersion = null);
+*/
+public record RegisterRequest(string? Email, string? Alias, string? Password, string? Confirmation);
+public record LoginRequest(string? Email, string? Password);
 public record AliasRequest(string? Alias);
 public record DeleteRequest(string? Password);
 
 public record Profile(Guid Id, string Name, string Email, string Initials);
+/*
 public record Evidence(bool Accepted, string Version, DateTimeOffset RecordedAt);
 public record EvidenceSet(Evidence Adult, Evidence Terms, Evidence Privacy);
 
 public record AccountInfo(Profile Profile, DateTimeOffset CreatedAt, EvidenceSet Evidence);
+*/
+public record AccountInfo(Profile Profile, DateTimeOffset CreatedAt);
 public record SessionDto(Guid UserId, long ExpiresAt);
 public record SessionResponse(SessionDto Session, Profile User);
 
 public static partial class AccountEndpoints
 {
-    public const string LegalVersion = "1.0";
+    // public const string LegalVersion = "1.0";
     const string CookieName = "minori_session";
     static readonly TimeSpan Lifetime = TimeSpan.FromHours(8);
     // Limit credential guessing by account as well as by client IP.
@@ -62,9 +69,12 @@ public static partial class AccountEndpoints
         string.Concat(account.Alias.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Take(2)
             .Select(word => StringInfo.GetNextTextElement(word))).ToUpper(CultureInfo.GetCultureInfo("es-CL")));
 
+    /*
     static AccountInfo ToInfo(Account a) => new(ToProfile(a), a.CreatedAt,
         new(new(true, a.AdultVersion, a.CreatedAt), new(true, a.TermsVersion, a.LegalAcceptedAt!.Value),
             new(true, a.PrivacyVersion, a.LegalAcceptedAt.Value)));
+    */
+    static AccountInfo ToInfo(Account a) => new(ToProfile(a), a.CreatedAt);
 
     static string HashToken(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
     static CookieOptions Cookie(HttpContext context, DateTimeOffset? expires = null) => new()
@@ -78,7 +88,7 @@ public static partial class AccountEndpoints
         if (!context.Request.Cookies.TryGetValue(CookieName, out var token) || token.Length != 43) return null;
         var hash = HashToken(token);
         var now = DateTimeOffset.UtcNow;
-        return await db.Sessions.Include(s => s.Account).SingleOrDefaultAsync(s => s.TokenHash == hash && s.ExpiresAt > now && s.Account.TermsVersion == LegalVersion && s.Account.PrivacyVersion == LegalVersion && s.Account.LegalAcceptedAt != null, ct);
+        return await db.Sessions.Include(s => s.Account).SingleOrDefaultAsync(s => s.TokenHash == hash && s.ExpiresAt > now /* && s.Account.TermsVersion == LegalVersion && s.Account.PrivacyVersion == LegalVersion && s.Account.LegalAcceptedAt != null */, ct);
     }
 
     static async Task<IResult> StartSession(HttpContext context, MinoriDb db, Account account, CancellationToken ct)
@@ -99,12 +109,16 @@ public static partial class AccountEndpoints
     {
         var email = NormalizeEmail(input.Email);
         var alias = (input.Alias ?? "").Trim();
+        /*
         if (!input.Adult || !input.Terms || !input.Privacy || input.LegalVersion != LegalVersion)
             return Error("Confirma la mayoría de edad, los términos y la política de privacidad vigentes.");
+        */
         if (email.Length > 254 || !EmailPattern().IsMatch(email)) return Error("Ingresa un correo electrónico válido.");
         if (!ValidAlias(alias)) return Error("El alias debe tener entre 1 y 40 caracteres.");
         if (!ValidPassword(input.Password) || input.Password != input.Confirmation) return Error("La contraseña debe tener entre 12 y 128 caracteres y coincidir con la confirmación.");
-        var account = new Account { Email = email, Alias = alias, PasswordHash = "", CreatedAt = DateTimeOffset.UtcNow, TermsVersion = LegalVersion, PrivacyVersion = LegalVersion, LegalAcceptedAt = DateTimeOffset.UtcNow };
+        // var account = new Account { Email = email, Alias = alias, PasswordHash = "", CreatedAt = DateTimeOffset.UtcNow, TermsVersion = LegalVersion, PrivacyVersion = LegalVersion, LegalAcceptedAt = DateTimeOffset.UtcNow };
+        // No emitir evidencia ficticia ni alterar cuentas existentes.
+        var account = new Account { Email = email, Alias = alias, PasswordHash = "", CreatedAt = DateTimeOffset.UtcNow };
         account.PasswordHash = hasher.HashPassword(account, input.Password!);
         db.Accounts.Add(account);
         db.FinancialProfiles.Add(FinanceRules.NewProfile(account.Id));
@@ -123,6 +137,7 @@ public static partial class AccountEndpoints
         var candidate = account ?? Dummy;
         var verification = hasher.VerifyHashedPassword(candidate, candidate.PasswordHash, input.Password!);
         if (account == null || verification == PasswordVerificationResult.Failed) return Results.Unauthorized();
+        /* Uso privado: no exigir ni registrar renovación de aceptación.
         if (account.TermsVersion != LegalVersion || account.PrivacyVersion != LegalVersion || account.LegalAcceptedAt == null)
         {
             if (!input.Terms || !input.Privacy || input.LegalVersion != LegalVersion)
@@ -132,6 +147,7 @@ public static partial class AccountEndpoints
             account.LegalAcceptedAt = DateTimeOffset.UtcNow;
             await db.Sessions.Where(s => s.AccountId == account.Id).ExecuteDeleteAsync(ct);
         }
+        */
         if (verification == PasswordVerificationResult.SuccessRehashNeeded) account.PasswordHash = hasher.HashPassword(account, input.Password!);
         return await StartSession(context, db, account, ct);
     }

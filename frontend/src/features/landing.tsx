@@ -141,7 +141,7 @@ function LandingFooter({ destination, loggedIn }: { destination: string; loggedI
       </div>
       <div className="landing-footer-links" data-landing-reveal="">
         <nav aria-label="Explorar Minori"><h3>Explorar</h3><a href="#funcionalidades">Funcionalidades</a><a href="#comenzar">Comenzar</a><Link to={destination}>{loggedIn ? 'Ir a mi resumen' : 'Crear cuenta'}</Link></nav>
-        <nav aria-label="Información legal"><h3>Información</h3><Link to="/terminos" state={{ from: 'landing' }}>Términos de uso</Link><Link to="/privacidad" state={{ from: 'landing' }}>Aviso de privacidad</Link></nav>
+        {/* <nav aria-label="Información legal"><h3>Información</h3><Link to="/terminos" state={{ from: 'landing' }}>Términos de uso</Link><Link to="/privacidad" state={{ from: 'landing' }}>Aviso de privacidad</Link></nav> */}
         <span className="landing-footer-kanji" lang="ja" aria-hidden="true">実り</span>
       </div>
     </div>

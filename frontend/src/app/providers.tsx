@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type PropsWithC
 import { flushSync } from 'react-dom';
 import type { MovementDraft } from '../domain/movements';
 import type { FinancialData, Session, UserProfile } from '../domain/models';
-import type { Registration, LegalAcceptance } from '../data/account-api';
+import type { Registration /* , LegalAcceptance */ } from '../data/account-api';
 import { accountApi, financeApi, ApiError, type FinanceCommand, type FinancialSnapshot } from '../data/account-api';
 import { getThemeReveal } from './theme-transition';
 
@@ -82,7 +82,7 @@ export function ThemeProvider({ children }: PropsWithChildren) {
 }
 export const useTheme = () => { const context = useContext(ThemeContext); if (!context) throw new Error('ThemeProvider requerido'); return context; };
 type SessionState = { session: Session; user: UserProfile };
-const SessionContext = createContext<{ user: UserProfile | null; loading: boolean; sessionError: string; sessionValid: () => boolean; invalidateSession: () => void; signIn: (email: string, password: string, acceptance?: LegalAcceptance) => Promise<boolean>; register: (input: Registration) => Promise<void>; changeAlias: (alias: string) => Promise<void>; signOut: () => Promise<void> } | null>(null);
+const SessionContext = createContext<{ user: UserProfile | null; loading: boolean; sessionError: string; sessionValid: () => boolean; invalidateSession: () => void; signIn: (email: string, password: string /* , acceptance?: LegalAcceptance */) => Promise<boolean>; register: (input: Registration) => Promise<void>; changeAlias: (alias: string) => Promise<void>; signOut: () => Promise<void> } | null>(null);
 export function SessionProvider({ children }: PropsWithChildren) {
   const [state, setState] = useState<SessionState | null>(null);
   const [loading, setLoading] = useState(true);
@@ -112,9 +112,9 @@ export function SessionProvider({ children }: PropsWithChildren) {
     window.addEventListener('focus', check);
     return () => { active = false; clearTimeout(timer); window.removeEventListener('focus', check); };
   }, [state]);
-  const signIn = async (email: string, password: string, acceptance?: LegalAcceptance) => {
+  const signIn = async (email: string, password: string /* , acceptance?: LegalAcceptance */) => {
     setSessionError('');
-    const result = await accountApi.login(email, password, acceptance);
+    const result = await accountApi.login(email, password /* , acceptance */);
     if (!result) return false;
     setState(result); return true;
   };

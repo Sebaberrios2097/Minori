@@ -1,10 +1,14 @@
 import type { Category, Commitment, CreditStatement, FinancialData, FinancialProduct, Session, Transaction, UserProfile } from '../domain/models';
 import type { MovementEdit } from '../domain/movements';
+/* Uso privado: contrato legal anterior conservado para reactivación.
 export const LEGAL_VERSION = "1.0";
 export type LegalAcceptance = { terms: boolean; privacy: boolean; legalVersion: string };
 export type Registration = LegalAcceptance & { email: string; alias: string; password: string; confirmation: string; adult: boolean };
 type Evidence = { accepted: boolean; version: string; recordedAt: string };
 export type AccountInfo = { profile: UserProfile; createdAt: string; evidence: { adult: Evidence; terms: Evidence; privacy: Evidence } };
+*/
+export type Registration = { email: string; alias: string; password: string; confirmation: string };
+export type AccountInfo = { profile: UserProfile; createdAt: string };
 
 export type AccountSession = { session: Session; user: UserProfile };
 export type FinancialSnapshot = { revision: number; data: FinancialData };
@@ -45,7 +49,8 @@ async function optionalSession(path: string, method = 'GET', body?: unknown) {
 }
 export const accountApi = {
   session: () => optionalSession('/auth/session'),
-  login: (email: string, password: string, acceptance?: LegalAcceptance) => optionalSession('/auth/login', 'POST', { email, password, ...acceptance }),
+  // login: (email: string, password: string, acceptance?: LegalAcceptance) => optionalSession('/auth/login', 'POST', { email, password, ...acceptance }),
+  login: (email: string, password: string) => optionalSession('/auth/login', 'POST', { email, password }),
   register: (input: Registration) => request<AccountSession>('/auth/register', 'POST', input),
   logout: (owner?: string) => request<void>('/auth/logout', 'POST', undefined, owner),
   info: (owner: string) => request<AccountInfo>('/account', 'GET', undefined, owner),

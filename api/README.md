@@ -35,18 +35,22 @@ OpenAPI: http://127.0.0.1:5090/openapi/v1.json (solo desarrollo). JSON camelCase
 | Método | Ruta bajo /api/v1 | Función |
 | --- | --- | --- |
 | GET | /health | Conectividad de API y PostgreSQL |
-| POST | /auth/register | Registro, confirmaciones y sesión inicial |
+| POST | /auth/register | Registro y sesión inicial |
 | POST | /auth/login | Credenciales y sesión |
 | GET | /auth/session | Sesión y perfil |
 | POST | /auth/logout | Revoca la sesión |
-| GET | /account | Perfil y evidencia de aceptación vigente |
+| GET | /account | Perfil y fecha de creación |
 | PATCH | /account/alias | Modifica alias |
 
 | DELETE | /account | Elimina cuenta, sesiones y perfil financiero con confirmación de contraseña |
 | GET | /finance | Agregado financiero y revisión |
 | POST | /finance/commands | Ejecuta una operación y devuelve agregado actualizado |
 
+<!-- Contrato legal anterior, suspendido durante el uso privado:
 El alta requiere adult, terms, privacy y legalVersion 1.0; no existe testOnly. /auth/login devuelve 428 tras verificar las credenciales cuando falta la aceptación 1.0; volver a enviar credenciales y terms, privacy y legalVersion para registrar la aceptación con fecha propia. No se elevan las evidencias antiguas a versión 1.0. DELETE /account requiere el JSON con password y el propietario esperado. No se recopila analítica.
+-->
+
+Durante el uso privado, POST /auth/register recibe email, alias, password y confirmation; POST /auth/login recibe email y password. GET /account retorna profile y createdAt, sin evidence. No se exige declaración de edad, consentimiento ni renovación (428). Las columnas legales permanecen en PostgreSQL, las versiones de cuentas nuevas quedan vacías y LegalAcceptedAt es null; no se modifican evidencias previas. El contrato anterior debe reactivarse de forma coordinada con el frontend y revisarse para cuentas creadas durante la suspensión. DELETE /account mantiene password y propietario esperado. No se recopila analítica.
 
 ## Contrato financiero
 

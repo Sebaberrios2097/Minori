@@ -10,9 +10,13 @@ public sealed class Account
     public required string Alias { get; set; }
     public required string PasswordHash { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
-    public string AdultVersion { get; set; } = "1";
-    public string TermsVersion { get; set; } = AccountEndpoints.LegalVersion;
-    public string PrivacyVersion { get; set; } = AccountEndpoints.LegalVersion;
+    // Conservar las columnas no nulas y todas las evidencias históricas; vacío = sin declaración.
+    // public string AdultVersion { get; set; } = "1";
+    public string AdultVersion { get; set; } = "";
+    // public string TermsVersion { get; set; } = AccountEndpoints.LegalVersion;
+    public string TermsVersion { get; set; } = "";
+    // public string PrivacyVersion { get; set; } = AccountEndpoints.LegalVersion;
+    public string PrivacyVersion { get; set; } = "";
     public string? TestVersion { get; set; }
     public DateTimeOffset? LegalAcceptedAt { get; set; }
     public bool AnalyticsActive { get; set; }
