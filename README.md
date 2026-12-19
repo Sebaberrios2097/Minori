@@ -36,6 +36,7 @@ Desde frontend: npm run test, npm run typecheck, npm run build. Desde la raíz: 
 - [API y ejecución](api/README.md)
 - [Despliegue y operación](docs/deployment.md)
 - [Arquitectura](docs/architecture.md)
+- [Modelo de base de datos y diagrama entidad-relación](docs/database.md)
 - [Diseño y accesibilidad](docs/design.md)
 - [Reglas financieras](docs/financial-rules.md)
 - [Integración Okaname](docs/okaname.md)

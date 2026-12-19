@@ -61,6 +61,5 @@ public sealed class FinancialProfile
 {
     public Guid AccountId { get; set; }
     public long Revision { get; set; }
-    public required string DataJson { get; set; }
     public Minori.Api.Accounts.Account Account { get; set; } = null!;
 }

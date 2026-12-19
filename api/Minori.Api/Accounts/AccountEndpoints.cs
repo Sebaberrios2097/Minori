@@ -120,9 +120,16 @@ public static partial class AccountEndpoints
         // No emitir evidencia ficticia ni alterar cuentas existentes.
         var account = new Account { Email = email, Alias = alias, PasswordHash = "", CreatedAt = DateTimeOffset.UtcNow };
         account.PasswordHash = hasher.HashPassword(account, input.Password!);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         db.Accounts.Add(account);
-        db.FinancialProfiles.Add(FinanceRules.NewProfile(account.Id));
-        try { return await StartSession(context, db, account, ct); }
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            await FinancialRepository.Initialize(db, account.Id, ct);
+            var response = await StartSession(context, db, account, ct);
+            await transaction.CommitAsync(ct);
+            return response;
+        }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         { return Error("No fue posible crear la cuenta con ese correo.", 409); }
     }

@@ -104,9 +104,6 @@ namespace Minori.Api.Migrations
                     b.Property<Guid>("AccountId")
                         .HasColumnType("uuid");
 
-                    b.Property<string>("DataJson")
-                        .IsRequired()
-                        .HasColumnType("jsonb");
 
                     b.Property<long>("Revision")
                         .IsConcurrencyToken()

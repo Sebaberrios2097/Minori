@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Minori.Api.Accounts;
 
@@ -13,26 +12,21 @@ public static class FinanceEndpoints
         finance.MapPost("/commands", Execute).Produces<FinancialSnapshot>().ProducesProblem(400).ProducesProblem(409);
     }
 
-    static async Task<FinancialProfile> Profile(MinoriDb db, Guid owner, CancellationToken ct)
+    static async Task<FinancialSnapshot> Profile(MinoriDb db, Guid owner, CancellationToken ct)
     {
-        var profile=await db.FinancialProfiles.SingleOrDefaultAsync(p=>p.AccountId==owner,ct);
-        if(profile!=null)return profile;
-        // Earlier API-only accounts have no server-side financial profile. Provision an empty one
-        // once, without reading or importing any previous browser storage.
-        var initial=FinanceRules.NewProfile(owner);
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO financial_profiles ("AccountId", "Revision", "DataJson")
-            VALUES ({owner}, 0, CAST({initial.DataJson} AS jsonb))
-            ON CONFLICT ("AccountId") DO NOTHING
-            """,ct);
-        return await db.FinancialProfiles.SingleAsync(p=>p.AccountId==owner,ct);
+        var existing = await FinancialRepository.Read(db, owner, ct);
+        if (existing is not null) return existing;
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await FinancialRepository.Initialize(db, owner, ct);
+        var initial = await FinancialRepository.Read(db, owner, ct) ?? throw new InvalidOperationException("Perfil ausente.");
+        await transaction.CommitAsync(ct);
+        return initial;
     }
-    static FinancialSnapshot Snapshot(FinancialProfile profile)=>new(profile.Revision,FinanceRules.Read(profile));
     static async Task<IResult> Get(HttpContext context,MinoriDb db,CancellationToken ct)
     {
         var session=await AccountEndpoints.Current(context,db,ct);
         if(session==null||!AccountEndpoints.MatchesOwner(context,session))return Results.Unauthorized();
-        return Results.Ok(Snapshot(await Profile(db,session.AccountId,ct)));
+        return Results.Ok(await Profile(db,session.AccountId,ct));
     }
     static async Task<IResult> Execute(FinanceCommand command,HttpContext context,MinoriDb db,CancellationToken ct)
     {
@@ -42,14 +36,14 @@ public static class FinanceEndpoints
         if(command.Revision!=profile.Revision)return Conflict();
         try
         {
-            var next=FinanceRules.Apply(FinanceRules.Read(profile),session.AccountId,command);
-            profile.DataJson=JsonSerializer.Serialize(next,FinanceRules.Json);
-            profile.Revision++;
-            await db.SaveChangesAsync(ct);
-            return Results.Ok(new FinancialSnapshot(profile.Revision,next));
+            var next=FinanceRules.Apply(profile.Data,session.AccountId,command);
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            if (!await FinancialRepository.Advance(db,session.AccountId,profile.Revision,ct)) return Conflict();
+            await FinancialRepository.Write(db,session.AccountId,next,ct);
+            await transaction.CommitAsync(ct);
+            return Results.Ok(new FinancialSnapshot(profile.Revision+1,next));
         }
         catch(FinanceException ex){return Results.Problem(statusCode:400,detail:ex.Message);}
-        catch(DbUpdateConcurrencyException){return Conflict();}
     }
     static IResult Conflict()=>Results.Problem(statusCode:409,detail:"Tus registros cambiaron en otra sesión. Revisa los datos actualizados antes de volver a guardar.");
 }

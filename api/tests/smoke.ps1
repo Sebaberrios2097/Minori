@@ -5,6 +5,9 @@ $a = New-Object Microsoft.PowerShell.Commands.WebRequestSession
 $b = New-Object Microsoft.PowerShell.Commands.WebRequestSession
 $anonymous = New-Object Microsoft.PowerShell.Commands.WebRequestSession
 function Call($method, $path, $session, $status, $body = $null, $owner = '', $csrf = $true) {
+    # PowerShell retains explicit headers in WebRequestSession; isolate each request.
+    $null = $session.Headers.Remove('X-Minori-Request')
+    $null = $session.Headers.Remove('X-Minori-Owner')
     $headers = @{}
     if ($csrf) { $headers['X-Minori-Request'] = '1' }
     if ($owner) { $headers['X-Minori-Owner'] = $owner }

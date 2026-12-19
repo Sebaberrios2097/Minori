@@ -54,7 +54,7 @@ Durante el uso privado, POST /auth/register recibe email, alias, password y conf
 
 ## Contrato financiero
 
-El agregado contiene productos, instrumentos, movimientos, categorías, compromisos, estados de tarjetas y preferencia de producto. La API almacena el agregado tipado como JSONB en `financial_profiles` (PK/FK AccountId, Revision y DataJson). Se utiliza un único agregado por propietario para aplicar operaciones de forma atómica; los recursos no tienen tablas SQL individuales en este incremento. Los importes son enteros exactos de hasta 9.007.199.254.740.991 en unidades menores. La revisión es un token EF de concurrencia: una escritura obsoleta devuelve 409 y la interfaz recupera el estado actual, sin reintentar automáticamente.
+El agregado contiene productos, instrumentos, movimientos, categorías, compromisos, estados de tarjetas y preferencia de producto. La API persiste las entidades en tablas relacionales normalizadas, con claves compuestas por propietario y una revisión en `financial_profiles`. El agregado JSON es únicamente el contrato de transporte, reconstruido desde las filas. Ver [modelo y migración](../docs/database.md). Los importes son enteros exactos de hasta 9.007.199.254.740.991 en unidades menores. La revisión es un control de concurrencia mediante actualización SQL condicional dentro de la transacción: una escritura obsoleta devuelve 409 y la interfaz recupera el estado actual, sin reintentar automáticamente.
 
 No se acepta reemplazo completo del perfil desde el cliente; únicamente estos comandos:
 

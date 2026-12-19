@@ -49,8 +49,6 @@ public static partial class FinanceRules
         [new Product("cash-base-"+owner,"Efectivo","CL","cash","manual",true,[]) { AvailableBalance=new("CLP",0),SystemManaged=true }],
         [],[],[],[]);
     public static FinancialData Initial(Guid owner) => AddBase(Empty(owner),owner);
-    public static FinancialProfile NewProfile(Guid owner) => new(){AccountId=owner,Revision=0,DataJson=JsonSerializer.Serialize(Initial(owner),Json)};
-    public static FinancialData Read(FinancialProfile profile) => JsonSerializer.Deserialize<FinancialData>(profile.DataJson,Json) ?? throw new InvalidOperationException("Perfil financiero inválido.");
 
     record SeedEntry(string Key,string Name,string Icon);
     record SeedGroup(string Key,string Name,string Icon,string Color,string Uses,SeedEntry[] Children);

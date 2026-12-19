@@ -25,7 +25,7 @@ Check(privateAccount.AdultVersion == "" && privateAccount.TermsVersion == "" && 
 var cash=d.Products.Single();
 Check(cash.AvailableBalance!.Minor==0&&d.Categories.Length==56,"Initial profile");
 Check(FinanceRules.Initial(other).Products[0].Id!=cash.Id,"Owner ids");
-Check(FinanceRules.Read(FinanceRules.NewProfile(owner)).Categories.Length==56,"JSON profile roundtrip");
+Check(JsonSerializer.Deserialize<FinancialData>(JsonSerializer.Serialize(d,FinanceRules.Json),FinanceRules.Json)!.Categories.Length==56,"API contract roundtrip");
 Reject(()=>Apply(new(0,"save-product"){Product=cash with{AvailableBalance=new("CLP",123)}}),"Cash correction");
 Reject(()=>Apply(new(0,"default-product"){ProductId=FinanceRules.Initial(other).Products[0].Id}),"Foreign ID");
 var income=new Transaction("income",cash.Id,"Ingreso","Ingreso ficticio",new("CLP",150000),"2026-12-18","income","manual");

@@ -55,7 +55,6 @@ public sealed class MinoriDb(DbContextOptions<MinoriDb> options) : DbContext(opt
         finance.ToTable("financial_profiles", table => table.HasCheckConstraint("CK_financial_profiles_revision", "\"Revision\" >= 0"));
         finance.HasKey(x => x.AccountId);
         finance.Property(x => x.Revision).IsConcurrencyToken();
-        finance.Property(x => x.DataJson).HasColumnType("jsonb");
         finance.HasOne(x => x.Account).WithOne().HasForeignKey<FinancialProfile>(x => x.AccountId).OnDelete(DeleteBehavior.Cascade);
     }
 }
