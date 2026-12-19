@@ -73,6 +73,7 @@ export interface CreditDraft {
 }
 export interface ProductDraft {
   type:ProductType; accountKind:AccountKind; name:string; alias:string; institutionName:string; institutionCode?:string; last4:string; cardBrand:NonNullable<FinancialProduct['cardBrand']>;
+  cardBlocked:boolean; cardDelinquency:NonNullable<FinancialProduct['cardDelinquency']>;
   linkedDepositAccountId:string; balance:string; credits:CreditDraft[];
   nextBillingDate:string; lastBillingDate:string; paymentDueDate:string; nextPaymentDueDate:string;
   billingDay:string; paymentDay:string;
@@ -112,6 +113,7 @@ export function hasLinkedLine(data:FinancialData,account:FinancialProduct) {
 export function newProductDraft(product?:FinancialProduct,initialType:ProductType='depositary'):ProductDraft {
   return {
     type:product?.type??initialType,accountKind:product?.accountKind??'checking',name:product?.name??'',alias:product?.alias??'',institutionName:product?.institutionName??'',institutionCode:product?.institutionCode,last4:product?.last4??'',cardBrand:product?.cardBrand??'UNKNOWN',
+    cardBlocked:product?.cardBlocked??false,cardDelinquency:product?.cardDelinquency??'automatic',
     linkedDepositAccountId:product?.linkedDepositAccountId??'',balance:minorAsInput(product?.availableBalance?.minor??0,product?.availableBalance?.currency??'CLP'),
     credits:product?.creditBalances.length?product.creditBalances.map(b=>{
       const statement=product.statementAmounts?.find(a=>a.currency===b.currency);
@@ -167,6 +169,7 @@ function validateCredit(product:FinancialProduct) {
 }
 export function validateProductLinks(data:FinancialData) {
   for(const product of data.products){
+    if(product.cardDelinquency!==undefined&&!['automatic','current','overdue'].includes(product.cardDelinquency)||product.cardBlocked!==undefined&&typeof product.cardBlocked!=='boolean'||product.type!=='credit-card'&&(product.cardBlocked!==undefined||product.cardDelinquency!==undefined))throw new Error('Estado de tarjeta inválido.');
     if((product.availableBalance?.minor??0)<0&&!hasLinkedLine(data,product))throw new Error("Solo una cuenta de depósito con línea de crédito vinculada puede tener saldo negativo.");
     if(!product.linkedDepositAccountId)continue;
     if(product.type!=='credit-line'||!data.products.some(p=>p.id===product.linkedDepositAccountId&&p.id!==product.id&&p.type==='depositary'&&p.active))throw new Error('La línea de crédito solo puede vincularse a una cuenta de depósito activa de este perfil.');
@@ -229,6 +232,7 @@ export function saveManualProduct(data:FinancialData,draft:ProductDraft,id:strin
     ...existing,id,name:existing?.systemManaged?existing.name:draft.name.trim(),alias:draft.alias.trim()||undefined,institutionName:existing?.systemManaged?undefined:draft.institutionName.trim()||undefined,
     institutionCode:existing?.systemManaged?undefined:draft.institutionCode,
     country:'CL',type:draft.type,accountKind:draft.type==='depositary'?draft.accountKind:undefined,last4:existing?.systemManaged?undefined:draft.last4.trim()||undefined,
+    cardBlocked:draft.type==='credit-card'&&draft.cardBlocked?true:undefined,cardDelinquency:draft.type==='credit-card'&&draft.cardDelinquency!=='automatic'?draft.cardDelinquency:undefined,
     cardBrand:draft.type==='credit-card'&&draft.cardBrand!=='UNKNOWN'?draft.cardBrand:undefined,
     linkedDepositAccountId:draft.type==='credit-line'?draft.linkedDepositAccountId||undefined:undefined,
     availableBalance:credit?undefined:existing?.systemManaged?existing.availableBalance:{currency:existing?.availableBalance?.currency??'CLP',minor:draft.type==='depositary'?parseDepositBalance(draft.balance,existing?.availableBalance?.currency??'CLP'):parseProductAmount(draft.balance,existing?.availableBalance?.currency??'CLP','Saldo')},

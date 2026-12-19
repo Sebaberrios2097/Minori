@@ -93,6 +93,7 @@ export function MovementForm({onClose,initialProductId}:{onClose:()=>void;initia
           {categoryOpen&&<CategoryChooser categories={data.categories} usage={kind} value={draft.category} onChange={category=>{edit({category});setCategoryOpen(false);}}/>}
         </div>
         <ProductCarousel products={sources} value={sourceId} defaultId={defaultMovementProduct(data,'expense')} label={transfer?'Cuenta de origen':'Cuenta o tarjeta'} expanded={expanded==='source'} onExpand={()=>{setExpanded(expanded==='source'?null:'source');setCategoryOpen(false)}} onChange={productId=>{edit({productId,toId:productId===destinationId?'':destinationId,includedOnReferenceDate:false,firstPaymentDate:undefined,installmentCount:'1'});setExpanded(null)}}/>
+        {kind==='expense'&&source?.cardBlocked&&<p className="form-help" role="status">Tarjeta marcada como bloqueada. Registra solo movimientos que efectivamente ocurrieron.</p>}
         {transfer&&<ProductCarousel products={destinations} value={destinationId} label="Cuenta de destino" expanded={expanded==='destination'} onExpand={()=>setExpanded(expanded==='destination'?null:'destination')} onChange={toId=>{edit({toId,destinationIncluded:false});setExpanded(null)}}/>}
         <ReferenceField product={source} date={draft.date} included={draft.includedOnReferenceDate} onChange={includedOnReferenceDate=>edit({includedOnReferenceDate})}/>
         {transfer&&<ReferenceField product={destination} date={draft.date} included={draft.destinationIncluded} onChange={destinationIncluded=>edit({destinationIncluded})}/>}

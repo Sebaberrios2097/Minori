@@ -136,4 +136,18 @@ Reject(()=>Apply(new(0,"create-movement"){Transactions=[overdraftPurchase with{I
 Reject(()=>Apply(new(0,"save-product"){Product=overdraftLine with{LinkedDepositAccountId=null}}),"Linked line cannot detach");
 d=Apply(new(0,"create-movement"){Transactions=[overdraftPurchase with{Id="remaining-limit",Amount=new("CLP",-10000)}]});
 Check(d.Products.Single(p=>p.Id==overdraftAccount.Id).AvailableBalance!.Minor==-50000,"Exact combined availability");
+var statusCard=d.Products.Single(p=>p.Id==card.Id);
+d=Apply(new(0,"save-product"){Product=statusCard with{CardBlocked=true,CardDelinquency="overdue"}});
+var marked=d.Products.Single(p=>p.Id==card.Id);
+Check(marked.CardBlocked==true&&marked.CardDelinquency=="overdue"&&marked.CreditBalances.SequenceEqual(statusCard.CreditBalances),"Card status does not alter limits");
+Reject(()=>Apply(new(0,"save-product"){Product=marked with{CardDelinquency="invalid"}}),"Invalid delinquency rejected");
+Reject(()=>Apply(new(0,"save-product"){Product=d.Products.Single(p=>p.Id==overdraftAccount.Id) with{CardBlocked=true}}),"Only credit cards have card statuses");
+d=Apply(new(0,"save-product"){Product=marked with{CardBlocked=null,CardDelinquency="current"}});
+Check(d.Products.Single(p=>p.Id==card.Id).CardBlocked==null&&d.Products.Single(p=>p.Id==card.Id).CardDelinquency=="current","Unblock and manual current status");
+using(var db=new MinoriDb(new DbContextOptionsBuilder<MinoriDb>().UseNpgsql("Host=localhost;Database=synthetic;Username=synthetic;Password=synthetic").Options))
+{
+    Check(db.Database.GetMigrations().Contains("20261219180000_CardStatuses"),"Card status migration discoverable");
+    var sql=db.GetService<IMigrator>().GenerateScript("20261219170000_LinkedOverdrafts","20261219180000_CardStatuses");
+    Check(sql.Contains("card_blocked")&&sql.Contains("card_delinquency")&&sql.Contains("ck_card_status_type"),"Card status migration generates relational SQL");
+}
 Console.WriteLine($"{count} financial domain assertions passed.");

@@ -33,6 +33,8 @@ public static partial class FinanceRules
         Require(Id(p.Id)&&Text(p.Name,70)&&Optional(p.Alias,40)&&Optional(p.InstitutionName,60)&&Optional(p.InstitutionCode,80)&&p.Country=="CL"&&Types.Contains(p.Type)&&p.Source=="manual","Producto inválido.");
         Require(p.Last4==null || Regex.IsMatch(p.Last4,@"^\d{4}$"),"Solo se admiten los últimos cuatro dígitos.");
         Require(p.AccountKind==null || new[]{"checking","sight","savings","wallet","other"}.Contains(p.AccountKind),"Clase de cuenta inválida.");
+        Require(p.CardDelinquency is null or "automatic" or "overdue" or "current","Estado de mora inválido.");
+        Require(p.Type=="credit-card"||p.CardBlocked==null&&p.CardDelinquency==null,"Los estados de tarjeta solo corresponden a tarjetas de crédito.");
         Require(p.CardBrand==null || new[]{"VISA","MASTERCARD","AMEX","UNKNOWN"}.Contains(p.CardBrand),"Marca inválida.");
         if(p.Appearance is {} a) Require((a.BackgroundColor==null||Color(a.BackgroundColor))&&(a.AccentColor==null||Color(a.AccentColor))&&(a.TextColor==null||Color(a.TextColor))&&
             (a.TextColorMode==null||a.TextColorMode=="custom"&&Color(a.TextColor))&&(a.Pattern==null||Patterns.Contains(a.Pattern)),"Apariencia inválida.");

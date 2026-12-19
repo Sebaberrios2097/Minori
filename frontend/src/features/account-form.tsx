@@ -168,6 +168,7 @@ export function AccountForm({ onClose, product, initialType='depositary',initial
     id:'preview',name:draft.name.trim()||'Nombre del producto',alias:draft.alias.trim()||undefined,institutionName:draft.institutionName.trim()||undefined,
     country:'CL',type:draft.type,accountKind:draft.accountKind,cardBrand:card?draft.cardBrand:undefined,last4:draft.last4||undefined,
     availableBalance:!credit&&previewMinor!==undefined?{minor:previewMinor,currency:balanceCurrency}:undefined,
+    cardBlocked:card&&draft.cardBlocked?true:undefined,cardDelinquency:card?draft.cardDelinquency:undefined,
     paymentDueDate:card&&isCommitmentDate(draft.paymentDueDate)?draft.paymentDueDate:undefined,
     creditBalances:credit?draft.credits.flatMap(b=>{
       const limit=safeMinor(b.limit,b.currency),used=safeMinor(b.used,b.currency);
@@ -227,6 +228,11 @@ export function AccountForm({ onClose, product, initialType='depositary',initial
         {product&&<label className="checkbox-label"><input type="checkbox" checked={reconcile} onChange={e=>{setReconcile(e.target.checked);setReferenceDate(e.target.checked?moneyDate():product.balanceReferenceDate??moneyDate());}}/> Conciliar saldo o cupo utilizado</label>}
         {(!product||reconcile)?<><DateRow label="Saldo observado al" value={referenceDate} onChange={setReferenceDate} required/><p className="form-help">Los movimientos anteriores ya están incluidos. Los del mismo día se pueden marcar individualmente. Al conciliar, los movimientos registrados hasta la referencia se consideran incluidos.</p></>:<p className="form-help">{product?.balanceReferenceDate??'Sin referencia; concilia para registrar movimientos históricos sin duplicar el saldo.'}</p>}
       </EditorSection>
+      {card&&<EditorSection title="Estado de la tarjeta">
+        <div className="product-editor-fields"><label className="product-editor-row"><span>Bloqueada manualmente</span><input type="checkbox" checked={draft.cardBlocked} onChange={e=>change({cardBlocked:e.target.checked})}/></label>
+          <InlineSelect label="Estado de pago" value={draft.cardDelinquency} options={[{value:'automatic',label:'Detectar posible mora'},{value:'overdue',label:'En mora (informado)'},{value:'current',label:'Al día (informado)'}]} onChange={cardDelinquency=>change({cardDelinquency:cardDelinquency as ProductDraft['cardDelinquency']})}/>
+        </div><p className="form-help">El bloqueo y el estado informado son anotaciones en Minori, no acciones sobre el banco. El modo automático estima la mora según los pagos registrados y el mínimo del último estado fechado. Los estados manuales se mantienen hasta cambiarlos.</p>
+      </EditorSection>}
       {card&&<EditorSection title="Facturación y pago">
         <div className="product-editor-fields">
           <InlineSelect label="Modalidad de facturación" value={draft.billingMode} options={[{value:"fixed",label:"Día fijo"},{value:"business",label:"Ajuste hábil bancario"},{value:"variable",label:"Fecha variable"}]} onChange={billingMode=>change({billingMode:billingMode as ProductDraft["billingMode"]})}/>

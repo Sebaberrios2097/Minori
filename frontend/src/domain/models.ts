@@ -21,6 +21,8 @@ export interface FinancialProduct {
   type: ProductType;
   accountKind?: AccountKind;
   last4?: string;
+  cardBlocked?: boolean;
+  cardDelinquency?: 'automatic' | 'overdue' | 'current';
   cardBrand?: 'VISA' | 'MASTERCARD' | 'AMEX' | 'UNKNOWN';
   availableBalance?: Money;
   creditBalances: CreditBalance[];

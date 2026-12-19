@@ -8,6 +8,8 @@ import { categoryChoiceGroups, categoryPathName } from '../domain/categories';
 import { availableCredit, creditExcess, isCreditProduct } from '../domain/products';
 import { isCommitmentDate } from '../domain/commitments';
 import { productAppearanceProps } from './product-appearance';
+import { cardPaymentLabels, cardPaymentStatus } from '../domain/card-status';
+import { CardStatusBadges } from './card-status';
 import { useModalDialog, type CloseDialog } from './modal-dialog';
 
 export function CategorySelect({ categories, usage, value, onChange }: { categories: Category[]; usage: 'income' | 'expense'; value: string; onChange: (value: string) => void }) {
@@ -67,8 +69,8 @@ export function MonthPicker({ month, onChange }: { month: string; onChange: (val
 export function SectionTitle({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) { return <div className="section-title"><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>{action}</div>; }
 export function Empty({ title, text }: { title: string; text?: string }) { return <div className="empty-state"><Wallet size={26} strokeWidth={1.5}/><h3>{title}</h3>{text && <p>{text}</p>}</div>; }
 export function Metric({ label, amount, icon: Icon, tone, detail }: { label: string; amount: number; icon: LucideIcon; tone: 'income' | 'expense' | 'brand' | 'muted'; detail: string }) { return <div className="metric panel"><div className="metric-top"><span className={`metric-icon ${tone}`}><Icon size={19} strokeWidth={1.8}/></span><span>{label}</span></div><strong className={tone === 'expense' ? 'expense-text' : tone === 'income' ? 'income-text' : ''}>{clp(amount)}</strong><small>{detail}</small></div>; }
-export function ProductCard({ product, onClick, onEdit, onDefault, selected = false, association, preview = false }: {
-  product: FinancialProduct; onClick?: () => void; onEdit?: () => void; onDefault?: () => void; selected?: boolean; association?: string; preview?: boolean;
+export function ProductCard({ product, onClick, onEdit, onDefault, selected = false, association, preview = false, transactions = [] }: {
+  product: FinancialProduct; onClick?: () => void; onEdit?: () => void; onDefault?: () => void; selected?: boolean; association?: string; preview?: boolean; transactions?: readonly Transaction[];
 }) {
   const isCredit = isCreditProduct(product);
   const credit = isCredit ? product.creditBalances.find(c => c.currency === 'CLP') ?? product.creditBalances[0] : undefined;
@@ -84,8 +86,11 @@ export function ProductCard({ product, onClick, onEdit, onDefault, selected = fa
   const brand=product.cardBrand&&product.cardBrand!=='UNKNOWN'?product.cardBrand:undefined;
   const usedPercent=credit?(credit.limitMinor?Math.min(100,credit.usedMinor/credit.limitMinor*100):credit.usedMinor>0?100:0):0;
   const describeCredit=credit?`, utilizado ${formatMoney({minor:credit.usedMinor,currency:credit.currency})}, límite ${formatMoney({minor:credit.limitMinor,currency:credit.currency})}${creditExcess(credit)>0?', cupo excedido en '+formatMoney({minor:creditExcess(credit),currency:credit.currency}):''}`:'';
+  const paymentStatus=cardPaymentStatus(product,transactions);
+  const statusDescription=product.type==='credit-card'&&['possible-overdue','verify','confirmed-overdue','confirmed-current'].includes(paymentStatus)?', '+cardPaymentLabels[paymentStatus]:'';
   const content=<>
     <span className="product-heading"><span className="product-icon"><Icon size={21} strokeWidth={1.75}/></span><span className="product-identity"><span className="product-institution">{product.institutionName || productLabel[product.type]}</span><strong className="product-name">{name}</strong></span>{!actions&&onClick&&<ArrowUpRight size={16} className="product-arrow"/>}</span>
+    <CardStatusBadges product={product} transactions={transactions}/>
     <span className="product-balance"><span className="product-label">{label}</span><strong className="product-amount">{balance ? formatMoney(balance) : 'No informado'}</strong></span>
     {credit&&<span className="product-credit-usage">
       <span className="product-credit-metrics"><span><small>Utilizado</small><strong>{formatMoney({minor:credit.usedMinor,currency:credit.currency})}</strong></span><span><small>Límite</small><strong>{formatMoney({minor:credit.limitMinor,currency:credit.currency})}</strong></span></span>
@@ -100,7 +105,7 @@ export function ProductCard({ product, onClick, onEdit, onDefault, selected = fa
     </span>}
   </>;
   return <div className={`product-card-shell${preview?' product-preview-shell':''}`}>
-    {onClick?<button type="button" className={cardClass} style={appearance.style} onClick={onClick} aria-label={name+', '+label+': '+(balance?formatMoney(balance):'No informado')+describeCredit+'. Ver detalle'}>{content}</button>:<div className={cardClass} style={appearance.style}>{content}</div>}
+    {onClick?<button type="button" className={cardClass} style={appearance.style} onClick={onClick} aria-label={name+', '+label+': '+(balance?formatMoney(balance):'No informado')+describeCredit+(product.cardBlocked?', bloqueada':'')+statusDescription+'. Ver detalle'}>{content}</button>:<div className={cardClass} style={appearance.style}>{content}</div>}
     {actions&&<div className="product-card-actions">
       {onEdit&&<button type="button" className="product-card-action" title="Editar producto" aria-label={'Editar '+name} onClick={onEdit}><Pencil size={15}/></button>}
       {onDefault&&<button type="button" className={`product-card-action product-star${selected?' is-default':''}`} title={selected?'Producto predeterminado para gastos':'Usar como predeterminado para gastos'} aria-label={name+': predeterminado para gastos'} aria-pressed={selected} onClick={onDefault}><Star size={18} fill={selected?'currentColor':'none'}/></button>}

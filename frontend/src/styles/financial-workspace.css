@@ -168,3 +168,14 @@ button.category-meter:hover .category-meter-track{border-color:var(--brand-text)
 .commitment-modal-body .commitment-notes textarea{min-height:84px}
 @media(max-width:700px){.movement-form-body.commitment-modal-body{gap:17px;padding:18px 16px 22px}.commitment-modal-body .segmented-choice button{padding:8px 5px;font-size:12px;gap:5px}.commitment-modal-body .commitment-schedule-fields{padding:12px}}
 @media(max-width:400px){.commitment-modal-body .commitment-amount-row.form-row{grid-template-columns:1fr}}
+
+/* Card status never hides the observed credit limit or changes the account balance. */
+.card-status-badges{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}
+.card-status-badges:empty{display:none}
+.card-status-badge{display:inline-flex;align-items:center;gap:5px;border-radius:7px;padding:4px 7px;font-size:11px;font-weight:700;line-height:1.35;border:1px solid var(--border);color:var(--text);background:var(--surface)}
+.card-status-badge svg{flex:none}
+.card-status-badge.warning{background:var(--expense-tint);color:var(--expense-text);border-color:currentColor}
+.card-status-badge.blocked{background:var(--surface-subtle);color:var(--text)}
+.card-status-badge.good{background:var(--income-tint);color:var(--income-text);border-color:currentColor}
+.card-status-detail{display:grid;gap:9px;padding:12px 0;border-bottom:1px solid var(--border)}
+.card-status-detail h3{font-size:14px}

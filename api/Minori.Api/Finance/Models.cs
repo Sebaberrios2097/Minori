@@ -15,6 +15,8 @@ public record Product(string Id, string Name, string Country, string Type, strin
     public string? InstitutionName { get; init; }
     public string? AccountKind { get; init; }
     public string? Last4 { get; init; }
+    public bool? CardBlocked { get; init; }
+    public string? CardDelinquency { get; init; }
     public string? CardBrand { get; init; }
     public Money? AvailableBalance { get; init; }
     public string? LinkedDepositAccountId { get; init; }

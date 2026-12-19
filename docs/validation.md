@@ -88,3 +88,5 @@ Resultado final: 63/63 pruebas automatizadas correctas, npm run typecheck correc
 - Verificar el selector de categorías de compromisos por dirección, la distribución de campos a ancho completo y el ingreso directo del signo menos. Comprobar reserva de cupo por cuenta vinculada, distintas líneas y cuentas, sobregiro superior al cupo, conciliación y ausencia de doble descuento.
 
 - Disponibilidad en Inicio: una cuenta sobregirada aporta cero al efectivo disponible y no resta de las demás cuentas; el saldo combinado suma los saldos positivos y los cupos ajustados. Comprobar conciliación sin doble descuento y sobregiro superior al cupo sin contaminar otras cuentas.
+
+- Estados de tarjeta: validar persistencia de bloqueo y estado manual, reversión, rechazo de estados inválidos o productos incompatibles, vencimiento inclusivo, pagos parciales y mínimo cubierto, ausencia de fechas/mínimo, exclusión de movimientos de otra moneda/producto y fecha civil de Santiago. Revisar migración y presentación visual.

@@ -72,13 +72,18 @@ try {
     $cashProduct.availableBalance.minor = 100000
     $cashProduct | Add-Member -NotePropertyName balanceReferenceDate -NotePropertyValue '2026-12-19' -Force
     $reloaded = Call POST /finance/commands $a 200 @{revision=$reloaded.revision;kind='save-product';product=$cashProduct;reconcile=$true} $ownerA
-    $card = @{id="card-$id";name='Tarjeta ficticia';country='CL';type='credit-card';source='manual';active=$true;creditBalances=@(@{currency='CLP';limitMinor=100000;usedMinor=1000;availableMinor=99000});billingMode='variable';paymentMode='business';billingDay=25;paymentDay=5;lastBillingDate='2026-11-25';nextBillingDate='2026-12-24';nextPaymentDueDate='2027-01-07'}
+    $card = @{id="card-$id";name='Tarjeta ficticia';country='CL';type='credit-card';source='manual';active=$true;creditBalances=@(@{currency='CLP';limitMinor=100000;usedMinor=1000;availableMinor=99000});cardBlocked=$true;cardDelinquency='overdue';billingMode='variable';paymentMode='business';billingDay=25;paymentDay=5;lastBillingDate='2026-11-25';nextBillingDate='2026-12-24';nextPaymentDueDate='2027-01-07'}
     $reloaded = Call POST /finance/commands $a 200 @{revision=$reloaded.revision;kind='save-product';product=$card} $ownerA
     $start = (Get-Date).AddMonths(-1).ToString('yyyy-MM-dd')
     $subscription = @{id="sub-$id";name='Suscripción ficticia';direction='payable';currency='CLP';type='recurring';schedule=@{firstDate=$start;frequency=@{every=1;unit='month'};end=@{kind='indefinite'}};dueItems=@(@{id="due-$id";date=$start;amountMinor=5500;paidMinor=0})}
     $reloaded = Call POST /finance/commands $a 200 @{revision=$reloaded.revision;kind='create-commitment';commitment=$subscription} $ownerA
     $reloaded = Call GET /finance $a 200 $null $ownerA
     $persistedCard = $reloaded.data.products | Where-Object id -eq $card.id
+    if (!$persistedCard.cardBlocked -or $persistedCard.cardDelinquency -ne 'overdue') { throw 'Card statuses not persisted.' }
+    $card.Remove('cardBlocked'); $card.cardDelinquency = 'current'
+    $reloaded = Call POST /finance/commands $a 200 @{revision=$reloaded.revision;kind='save-product';product=$card} $ownerA
+    $persistedCard = $reloaded.data.products | Where-Object id -eq $card.id
+    if ($persistedCard.cardBlocked -or $persistedCard.cardDelinquency -ne 'current') { throw 'Card unblock not persisted.' }
     if ($persistedCard.billingMode -ne 'variable' -or $persistedCard.paymentMode -ne 'business' -or $persistedCard.nextBillingDate -ne '2026-12-24') { throw 'Flexible card dates not persisted.' }
     if ($reloaded.data.products[0].availableBalance.minor -ne 100000 -or $reloaded.data.transactions.Count -ne 1) { throw 'Cash reconciliation changed movements.' }
     if ($reloaded.data.commitments[0].schedule.end.kind -ne 'indefinite') { throw 'Recurring schedule not persisted.' }
