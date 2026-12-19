@@ -41,11 +41,11 @@ public static partial class FinanceRules
         }
         else Require(p.CreditBalances!.Length==0&&p.AvailableBalance!=null&&Currencies.Contains(p.AvailableBalance.Currency)&&Nonnegative(p.AvailableBalance.Minor),"Saldo de cuenta inválido.");
         if(p.LinkedDepositAccountId!=null)Require(p.Type=="credit-line"&&d.Products.Any(o=>o.Id==p.LinkedDepositAccountId&&o.Active&&o.Type=="depositary"),"La línea requiere una cuenta de depósito activa propia.");
-        if(p.Type!="credit-card")Require(p.BillingDay==null&&p.PaymentDay==null&&p.LastBillingDate==null&&p.NextBillingDate==null&&p.PaymentDueDate==null&&p.NextPaymentDueDate==null&&
+        if(p.Type!="credit-card")Require(p.BillingMode==null&&p.PaymentMode==null&&p.BillingDay==null&&p.PaymentDay==null&&p.LastBillingDate==null&&p.NextBillingDate==null&&p.PaymentDueDate==null&&p.NextPaymentDueDate==null&&
             (p.StatementAmounts?.Length??0)==0&&(p.StatementHistory?.Length??0)==0,"La facturación solo corresponde a tarjetas.");
         else
         {
-            Require(p.BillingDay==null&&p.PaymentDay==null || p.BillingDay is >=1 and <=31 && p.PaymentDay is >=1 and <=31,"Selecciona ambos días de facturación y pago.");
+            Require((p.BillingDay==null||p.BillingDay is >=1 and <=31)&&(p.PaymentDay==null||p.PaymentDay is >=1 and <=31)&&(p.BillingMode is null or "fixed" or "business" or "variable")&&(p.PaymentMode is null or "fixed" or "business" or "variable"),"Configuración de fechas inválida.");
             Require(OptionalDate(p.LastBillingDate)&&OptionalDate(p.NextBillingDate)&&OptionalDate(p.PaymentDueDate)&&OptionalDate(p.NextPaymentDueDate)&&
                 NotBefore(p.PaymentDueDate,p.LastBillingDate)&&(p.NextBillingDate==null||p.LastBillingDate==null||string.CompareOrdinal(p.NextBillingDate,p.LastBillingDate)>0)&&
                 (p.NextPaymentDueDate==null||p.NextBillingDate!=null&&NotBefore(p.NextPaymentDueDate,p.NextBillingDate)),"Fechas de tarjeta inválidas.");

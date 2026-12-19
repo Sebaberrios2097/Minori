@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { availableWithCreditLines, commitmentMonthItems, summarizeMonth } from '../src/domain/finance.ts';
+import { commitmentDates, commitmentItemsThrough } from '../src/domain/commitments.ts';
+import { scheduledCycle, scheduledPayment, nextBusinessDate } from '../src/domain/card-schedule.ts';
+import { cardCycleEstimates } from '../src/domain/card-projections.ts';
+
+test('saldo real más líneas CLP activas, excluye tarjetas y líneas inactivas',()=>{
+  const products=[{type:'cash',active:true,availableBalance:{currency:'CLP',minor:100}},
+    {type:'depositary',active:true,availableBalance:{currency:'CLP',minor:200}},
+    {type:'credit-line',active:true,creditBalances:[{currency:'CLP',availableMinor:400}]},
+    {type:'credit-card',active:true,creditBalances:[{currency:'CLP',availableMinor:999}]},
+    {type:'credit-line',active:false,creditBalances:[{currency:'CLP',availableMinor:999}]}];
+  assert.deepEqual(availableWithCreditLines({products}),{real:300,credit:400,total:700,hasLines:true});
+  assert.deepEqual(availableWithCreditLines({products:products.slice(0,2)}),{real:300,credit:0,total:300,hasLines:false});
+});
+
+test('facturación variable inclusiva prioriza fechas informadas y pago exacto',()=>{
+  const card={id:'card',type:'credit-card',active:true,billingMode:'variable',paymentMode:'business',billingDay:25,paymentDay:5,lastBillingDate:'2026-11-25',nextBillingDate:'2026-12-24',nextPaymentDueDate:'2027-01-07'};
+  assert.deepEqual(scheduledCycle(card,'2026-12-24'),{start:'2026-11-26',end:'2026-12-24',closingDate:'2026-12-24'});
+  assert.equal(scheduledCycle(card,'2026-11-25'),undefined);
+  assert.equal(scheduledCycle(card,'2026-12-25').closingDate,'2027-01-25');
+  assert.equal(scheduledPayment(card,'2026-12-24'),'2027-01-07');
+  assert.equal(nextBusinessDate('2026-12-25'),'2026-12-28');
+  assert.equal(nextBusinessDate('2026-12-31'),'2027-01-04');
+  const business={...card,billingMode:'business',billingDay:31,lastBillingDate:undefined,nextBillingDate:undefined,nextPaymentDueDate:undefined};
+  assert.equal(scheduledCycle(business,'2027-01-02').closingDate,'2027-01-04');
+  assert.equal(scheduledCycle({...business,lastBillingDate:'2027-01-04'},'2027-01-05').closingDate,'2027-02-01');
+});
+
+test('variable sin día nominal usa fechas de período y no inventa fecha siguiente',()=>{
+  const card={id:'card',type:'credit-card',active:true,billingMode:'variable',lastBillingDate:'2026-11-25',nextBillingDate:'2026-12-24',nextPaymentDueDate:'2027-01-07'};
+  const purchase={productId:'card',kind:'expense',date:'2026-12-24',amount:{currency:'CLP',minor:-100}};
+  const cycles=cardCycleEstimates({products:[card],transactions:[purchase]},'2026-12-24');
+  assert.equal(cycles[0].amounts[0].minor,100);
+  assert.equal(cycles[0].payment.date,'2027-01-07');
+  const unknown=cardCycleEstimates({products:[{...card,nextBillingDate:undefined,nextPaymentDueDate:undefined}],transactions:[purchase]},'2026-12-24');
+  assert.equal(unknown[0].amounts[0].minor,100);
+  assert.equal(unknown[0].payment,undefined);
+});
+
+test('suscripción genera solo períodos consultados y conserva pagos registrados',()=>{
+  const schedule={firstDate:'2026-11-30',frequency:{every:1,unit:'month'},end:{kind:'indefinite'}};
+  const c={id:'subscription',type:'recurring',currency:'CLP',direction:'payable',schedule,dueItems:[{id:'first',date:'2026-11-30',amountMinor:500,paidMinor:500}]};
+  assert.deepEqual(commitmentDates(schedule),['2026-11-30']);
+  assert.equal(commitmentMonthItems(c,'2027-02')[0].date,'2027-02-28');
+  assert.equal(summarizeMonth({commitments:[c],transactions:[]},'2027-02').payable,500);
+  assert.equal(commitmentItemsThrough(c,'2027-02-28')[0].paidMinor,500);
+  assert.equal(c.dueItems.length,1);
+  const stopped={...c,schedule:{...schedule,end:{kind:'indefinite',date:'2027-01-01'}}};
+  assert.equal(commitmentMonthItems(stopped,'2027-02').length,0);
+});

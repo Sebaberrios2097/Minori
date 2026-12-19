@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { ArrowDownLeft, ArrowUpRight } from 'lucide-react';
 import { useData } from '../app/providers';
-import { CategorySelect, SegmentedChoice, SideDrawer } from '../components/ui';
+import { CategorySelect, SegmentedChoice } from '../components/ui';
+import { CenteredMovementDialog } from '../components/movement-ui';
 import { AmountInput } from '../components/amount-input';
 import type { CloseDialog } from '../components/modal-dialog';
 import { clp, moneyDate } from '../domain/finance';
@@ -38,7 +39,7 @@ export function CommitmentForm({ onClose }: { onClose: () => void }) {
   const schedule: CommitmentSchedule | undefined = repeated ? {
     firstDate: date,
     frequency: preset ? { every: preset.every, unit: preset.unit } : { every: Number(interval), unit },
-    end: endKind === 'count' ? { kind: 'count', count: Number(count) } : { kind: 'date', date: endDate },
+    end: endKind === 'indefinite' ? {kind:'indefinite'} : endKind === 'count' ? { kind: 'count', count: Number(count) } : { kind: 'date', date: endDate },
   } : undefined;
   let preview: ReturnType<typeof commitmentSchedulePreview> | null = null;
   let previewError = '';
@@ -63,18 +64,18 @@ export function CommitmentForm({ onClose }: { onClose: () => void }) {
     } catch (err) { setError(err instanceof Error ? err.message : 'No pudimos registrar el compromiso.'); }
   };
 
-  return <SideDrawer title="Nuevo compromiso" onClose={onClose}>
-    {close=><form className="form-stack" onSubmit={e=>submit(e,close)}>
+  return <CenteredMovementDialog title="Nuevo compromiso" onClose={onClose} wide={false}>
+    {close=><form className="movement-form" onSubmit={e=>submit(e,close)}><div className="movement-form-body form-stack commitment-modal-body">
       <SegmentedChoice<Commitment['direction']> label="Tipo de compromiso" options={[{value:'payable',label:'Por pagar',icon:ArrowUpRight,tone:'expense'},{value:'receivable',label:'Por cobrar',icon:ArrowDownLeft,tone:'income'}]} value={direction} onChange={value => { setDirection(value); setCategory(''); }}/>
-      <label>Nombre<input required value={name} onChange={e => setName(e.target.value)} maxLength={90}/></label>
+      <label className="movement-name-field"><span>Nombre</span><input required value={name} onChange={e => setName(e.target.value)} maxLength={90}/></label>
       <CategorySelect categories={data.categories} usage={direction === 'payable' ? 'expense' : 'income'} value={category} onChange={setCategory}/>
-      <label>Modalidad de pago<select value={type} onChange={e => { setType(e.target.value as Commitment['type']); setError(''); }}>
+      <label>Modalidad de pago<select value={type} onChange={e => { setType(e.target.value as Commitment['type']); if(e.target.value!=='recurring'&&endKind==='indefinite')setEndKind('count'); setError(''); }}>
         <option value="balance">Saldo único (sin repetición)</option>
         <option value="installments">En cuotas</option>
         <option value="recurring">Pago recurrente</option>
       </select></label>
       <div className={!repeated && noDeadline ? undefined : 'form-row'}>
-        <label>{repeated ? (type === 'installments' ? 'Monto por cuota (CLP)' : 'Monto por período (CLP)') : 'Monto total (CLP)'}<AmountInput currency="CLP" required value={amount} onValueChange={setAmount}/></label>
+        <label className={"movement-amount-field kind-"+(direction==="payable"?"expense":"income")}><span>{repeated ? (type === "installments" ? "Monto por cuota" : "Monto por período") : "Monto total"}</span><span className="movement-amount-input"><span aria-hidden="true">$</span><AmountInput aria-label="Monto en pesos chilenos" currency="CLP" required value={amount} onValueChange={setAmount}/><small>CLP</small></span></label>
         {(repeated || !noDeadline) && <label>{repeated ? 'Primer vencimiento' : 'Vencimiento'}<input type="date" required value={date} onChange={e=>setDate(e.target.value)}/></label>}
       </div>
       {!repeated && <><label className="checkbox-label"><input type="checkbox" checked={noDeadline} onChange={e=>setNoDeadline(e.target.checked)}/> Sin fecha límite</label>{noDeadline && <p className="form-help">El saldo queda pendiente hasta liquidarlo y no se incluye en las proyecciones mensuales.</p>}</>}
@@ -85,16 +86,16 @@ export function CommitmentForm({ onClose }: { onClose: () => void }) {
           <label>Repetir cada<input type="number" required min="1" max={MAX_REPEAT_INTERVAL} step="1" value={interval} onChange={e=>setInterval(e.target.value)}/></label>
           <label>Unidad<select value={unit} onChange={e=>setUnit(e.target.value as RepeatUnit)}><option value="day">Día(s)</option><option value="week">Semana(s)</option><option value="month">Mes(es)</option><option value="year">Año(s)</option></select></label>
         </div>}
-        <label>Termina<select value={endKind} onChange={e=>setEndKind(e.target.value as CommitmentSchedule['end']['kind'])}><option value="count">Después de una cantidad de pagos</option><option value="date">En una fecha de término</option></select></label>
-        {endKind==='count' ? <label>Cantidad total de pagos<input type="number" min="1" max={MAX_COMMITMENT_OCCURRENCES} step="1" required value={count} onChange={e=>setCount(e.target.value)}/></label> : <label>Hasta (inclusive)<input type="date" min={date || undefined} value={endDate} required onChange={e=>setEndDate(e.target.value)}/></label>}
-        {preview && <div className="commitment-schedule-preview" aria-live="polite"><div><span>Importe total previsto</span><strong>{clp(preview.totalMinor)}</strong></div><dl><div><dt>Pagos programados</dt><dd>{preview.dates.length}</dd></div><div><dt>Último vencimiento</dt><dd>{shortDate(preview.dates[preview.dates.length-1])}</dd></div></dl></div>}
+        <label>Termina<select value={endKind} onChange={e=>setEndKind(e.target.value as CommitmentSchedule['end']['kind'])}><option value="count">Después de una cantidad de pagos</option><option value="date">En una fecha de término</option>{type==="recurring"&&<option value="indefinite">Sin fecha de término (suscripción)</option>}</select></label>
+        {endKind==='count' ? <label>Cantidad total de pagos<input type="number" min="1" max={MAX_COMMITMENT_OCCURRENCES} step="1" required value={count} onChange={e=>setCount(e.target.value)}/></label> : endKind==='date'?<label>Hasta (inclusive)<input type="date" min={date || undefined} value={endDate} required onChange={e=>setEndDate(e.target.value)}/></label>:<p className="form-help">Se proyectará cada período hasta que finalices la recurrencia.</p>}
+        {preview && endKind!=='indefinite' && <div className="commitment-schedule-preview" aria-live="polite"><div><span>Importe total previsto</span><strong>{clp(preview.totalMinor)}</strong></div><dl><div><dt>Pagos programados</dt><dd>{preview.dates.length}</dd></div><div><dt>Último vencimiento</dt><dd>{shortDate(preview.dates[preview.dates.length-1])}</dd></div></dl></div>}
         {previewError && <p className="form-help">{previewError}</p>}
         <p className="form-help">El primer vencimiento cuenta como el primer pago.</p>
       </fieldset>}
       <label>Notas (opcional)<textarea rows={3} value={description} onChange={e=>setDescription(e.target.value)} maxLength={200}/></label>
       {!repeated && amountValid(amount) && <p className="form-help">Pendiente inicial: {clp(Number(amount))}.</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
-      <div className="drawer-actions"><button type="button" className="button secondary" onClick={()=>close()}>Cancelar</button><button className="button primary">Guardar compromiso</button></div>
+      </div><div className="movement-form-footer"><button type="button" className="button secondary" onClick={()=>close()}>Cancelar</button><button className="button primary">Guardar compromiso</button></div>
     </form>}
-  </SideDrawer>;
+  </CenteredMovementDialog>;
 }

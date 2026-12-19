@@ -76,6 +76,7 @@ export interface ProductDraft {
   linkedDepositAccountId:string; balance:string; credits:CreditDraft[];
   nextBillingDate:string; lastBillingDate:string; paymentDueDate:string; nextPaymentDueDate:string;
   billingDay:string; paymentDay:string;
+  billingMode:'fixed'|'business'|'variable'; paymentMode:'fixed'|'business'|'variable';
   appearance?:ProductAppearance;
 }
 const blankCredit = (currency:Currency):CreditDraft=>({currency,limit:'',used:'0',billed:'',minimum:''});
@@ -109,7 +110,7 @@ export function newProductDraft(product?:FinancialProduct,initialType:ProductTyp
       const statement=product.statementAmounts?.find(a=>a.currency===b.currency);
       return {currency:b.currency,limit:minorAsInput(b.limitMinor,b.currency),used:minorAsInput(b.usedMinor,b.currency),billed:minorAsInput(statement?.billedMinor,b.currency),minimum:minorAsInput(statement?.minimumPaymentMinor,b.currency)};
     }):[blankCredit('CLP')],
-    nextBillingDate:product?.nextBillingDate??'',lastBillingDate:product?.lastBillingDate??'',paymentDueDate:product?.paymentDueDate??'',nextPaymentDueDate:product?.nextPaymentDueDate??'',...suggestedCardDays(product),appearance:product?.appearance?{...product.appearance}:undefined,
+    nextBillingDate:product?.nextBillingDate??'',lastBillingDate:product?.lastBillingDate??'',paymentDueDate:product?.paymentDueDate??'',nextPaymentDueDate:product?.nextPaymentDueDate??'',...suggestedCardDays(product),billingMode:product?.billingMode??'fixed',paymentMode:product?.paymentMode??'fixed',appearance:product?.appearance?{...product.appearance}:undefined,
   };
 }
 export function setDraftInternational(draft:ProductDraft,enabled:boolean):ProductDraft {
@@ -141,9 +142,10 @@ function validateCredit(product:FinancialProduct) {
   for(const b of product.creditBalances){
     if(!Object.hasOwn(currencyFactors,b.currency)||!safeNonnegative(b.limitMinor)||!safeNonnegative(b.usedMinor)||b.availableMinor!==availableCredit(b.limitMinor,b.usedMinor))throw new Error('El cupo total y el utilizado deben ser montos no negativos válidos; el disponible es la diferencia por moneda, con mínimo cero.');
   }
-  if(product.type!=='credit-card'&&(product.lastBillingDate||product.nextBillingDate||product.paymentDueDate||product.nextPaymentDueDate||product.billingDay!==undefined||product.paymentDay!==undefined||product.statementAmounts?.length||product.statementHistory?.length))throw new Error('La facturación solo corresponde a tarjetas de crédito.');
+  if(product.type!=='credit-card'&&(product.billingMode||product.paymentMode||product.lastBillingDate||product.nextBillingDate||product.paymentDueDate||product.nextPaymentDueDate||product.billingDay!==undefined||product.paymentDay!==undefined||product.statementAmounts?.length||product.statementHistory?.length))throw new Error('La facturación solo corresponde a tarjetas de crédito.');
   if(product.type==='credit-card'){
-    if((product.billingDay!==undefined||product.paymentDay!==undefined)&&(!isMonthlyDay(product.billingDay)||!isMonthlyDay(product.paymentDay)))throw new Error('Selecciona ambos días mensuales de facturación y pago (del 1 al 31).');
+    if([product.billingMode,product.paymentMode].some(m=>m!==undefined&&!['fixed','business','variable'].includes(m)))throw new Error('Modalidad de fecha inválida.');
+    if([product.billingDay,product.paymentDay].some(d=>d!==undefined&&!isMonthlyDay(d)))throw new Error('Día mensual inválido.');
     validDate(product.lastBillingDate,'Último cierre');validDate(product.nextBillingDate,'Próximo cierre');validDate(product.paymentDueDate,'Vencimiento del pago');
     if(product.lastBillingDate&&product.nextBillingDate&&product.nextBillingDate<=product.lastBillingDate)throw new Error('El próximo cierre debe ser posterior al último cierre.');
     if(product.lastBillingDate&&product.paymentDueDate&&product.paymentDueDate<product.lastBillingDate)throw new Error('El vencimiento no puede ser anterior al cierre facturado.');
@@ -184,7 +186,7 @@ export function validateProductChanges(data:FinancialData,previous:FinancialData
       }
       if(p.accountKind!==undefined&&!Object.hasOwn(accountKinds,p.accountKind))throw new Error('Clase de cuenta inválida.');
       if(p.cardBrand!==undefined&&!cardBrands.includes(p.cardBrand))throw new Error('Marca de tarjeta inválida.');
-      if(p.type!=='credit-card'&&(p.lastBillingDate||p.nextBillingDate||p.paymentDueDate||p.nextPaymentDueDate||p.billingDay!==undefined||p.paymentDay!==undefined||p.statementAmounts?.length||p.statementHistory?.length))throw new Error('La facturación solo corresponde a tarjetas de crédito.');
+      if(p.type!=='credit-card'&&(p.billingMode||p.paymentMode||p.lastBillingDate||p.nextBillingDate||p.paymentDueDate||p.nextPaymentDueDate||p.billingDay!==undefined||p.paymentDay!==undefined||p.statementAmounts?.length||p.statementHistory?.length))throw new Error('La facturación solo corresponde a tarjetas de crédito.');
       validateStatementHistory(p);
       if(isCreditProduct(p))validateCredit(p);
       else if(p.creditBalances.length||!p.availableBalance||!Object.hasOwn(currencyFactors,p.availableBalance.currency)||!safeNonnegative(p.availableBalance.minor))throw new Error('El saldo debe ser un monto válido y no puede incluir cupo de crédito.');
@@ -200,8 +202,8 @@ export function saveManualProduct(data:FinancialData,draft:ProductDraft,id:strin
   const credit=isCreditProduct(draft);
   const billingDay=draft.type==='credit-card'&&draft.billingDay!==''?Number(draft.billingDay):undefined;
   const paymentDay=draft.type==='credit-card'&&draft.paymentDay!==''?Number(draft.paymentDay):undefined;
-  if((billingDay!==undefined||paymentDay!==undefined)&&(!isMonthlyDay(billingDay)||!isMonthlyDay(paymentDay)))throw new Error('Selecciona ambos días mensuales de facturación y pago (del 1 al 31).');
-  const recurring=billingDay!==undefined&&paymentDay!==undefined;
+  if([billingDay,paymentDay].some(d=>d!==undefined&&!isMonthlyDay(d)))throw new Error('Día mensual inválido.');
+
   const balances:CreditBalance[]=credit?draft.credits.map(b=>{
     const limitMinor=parseProductAmount(b.limit,b.currency,'Cupo total');
     const usedMinor=parseProductAmount(b.used,b.currency,'Cupo utilizado');
@@ -220,9 +222,9 @@ export function saveManualProduct(data:FinancialData,draft:ProductDraft,id:strin
     linkedDepositAccountId:draft.type==='credit-line'?draft.linkedDepositAccountId||undefined:undefined,
     availableBalance:credit?undefined:existing?.systemManaged?existing.availableBalance:{currency:existing?.availableBalance?.currency??'CLP',minor:parseProductAmount(draft.balance,existing?.availableBalance?.currency??'CLP','Saldo')},
     creditBalances:balances,source:'manual',active:true,appearance,
-    billingDay,paymentDay,
-    nextBillingDate:draft.type==='credit-card'&&!recurring?draft.nextBillingDate||undefined:undefined,lastBillingDate:draft.type==='credit-card'?draft.lastBillingDate||undefined:undefined,paymentDueDate:draft.type==='credit-card'?draft.paymentDueDate||undefined:undefined,
-    nextPaymentDueDate:draft.type==='credit-card'&&!recurring?draft.nextPaymentDueDate||undefined:undefined,
+    billingDay,paymentDay,billingMode:draft.type==='credit-card'?draft.billingMode:undefined,paymentMode:draft.type==='credit-card'?draft.paymentMode:undefined,
+    nextBillingDate:draft.type==='credit-card'?draft.nextBillingDate||undefined:undefined,lastBillingDate:draft.type==='credit-card'?draft.lastBillingDate||undefined:undefined,paymentDueDate:draft.type==='credit-card'?draft.paymentDueDate||undefined:undefined,
+    nextPaymentDueDate:draft.type==='credit-card'?draft.nextPaymentDueDate||undefined:undefined,
     statementAmounts:existing&&JSON.stringify(existing.statementAmounts??[])===JSON.stringify(amounts)?existing.statementAmounts:amounts.length?amounts:undefined,
   };
   if(!editing&&!product.creditBalances.some(b=>b.currency==='CLP')&&credit)throw new Error('Define el cupo nacional en CLP.');

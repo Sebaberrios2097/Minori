@@ -108,4 +108,13 @@ using(var db=new MinoriDb(new DbContextOptionsBuilder<MinoriDb>().UseNpgsql("Hos
     var sql=db.GetService<IMigrator>().GenerateScript("20261219140000_NormalizeFinance","20261219150000_FinancialFlows");
     Check(sql.Contains("balance_reference_date")&&sql.Contains("fk_transaction_commitment")&&sql.Contains("minori_read_finance_base"),"Financial migration generates relational SQL");
 }
+var currentCash=d.Products.Single(p=>p.Type=="cash");
+d=Apply(new(0,"save-product"){Product=currentCash with{AvailableBalance=new("CLP",123456),BalanceReferenceDate="2026-12-19"},Reconcile=true});
+Check(d.Products.Single(p=>p.Type=="cash").AvailableBalance!.Minor==123456,"Cash can be reconciled without creating a movement");
+var recurringStart=DateOnly.FromDateTime(DateTime.UtcNow).AddMonths(-2).ToString("yyyy-MM-dd");
+d=Apply(new(0,"create-commitment"){Commitment=new("subscription","Suscripción ficticia","payable","CLP","recurring",[new("sub-due",recurringStart,500,0)],Schedule:new(recurringStart,new(1,"month"),new("indefinite")))});
+Check(d.Commitments.Single(c=>c.Id=="subscription").DueItems.Length>=2,"Indefinite recurrence expands accrued periods server-side");
+var countBefore=d.Commitments.Single(c=>c.Id=="subscription").DueItems.Length;
+d=Apply(new(0,"end-commitment"){CommitmentId="subscription"});
+Check(d.Commitments.Single(c=>c.Id=="subscription").Schedule!.End.Date!=null&&d.Commitments.Single(c=>c.Id=="subscription").DueItems.Length==countBefore,"Ending recurrence preserves existing obligations");
 Console.WriteLine($"{count} financial domain assertions passed.");

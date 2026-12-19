@@ -63,11 +63,11 @@ export function ProductCarousel({ products, value, defaultId, label, expanded, o
   </div>;
 }
 
-export function CenteredMovementDialog({ children,onClose,wide }: {children:ReactNode | ((close:CloseDialog)=>ReactNode);onClose:()=>void;wide:boolean}) {
+export function CenteredMovementDialog({ children,onClose,wide,title="Nuevo movimiento" }: {title?:string;children:ReactNode | ((close:CloseDialog)=>ReactNode);onClose:()=>void;wide:boolean}) {
   const titleId=useId();
   const {close,dialogProps}=useModalDialog(onClose);
   return <dialog {...dialogProps} className={'movement-dialog '+(wide?'is-wide':'')} aria-labelledby={titleId}>
-    <header className="movement-dialog-header"><div><span className="movement-dialog-icon"><CalendarDays size={20}/></span><h2 id={titleId}>Nuevo movimiento</h2></div><button type="button" className="icon-button" aria-label="Cerrar ventana (conservar borrador)" onClick={()=>close()}><X size={21}/></button></header>
+    <header className="movement-dialog-header"><div><span className="movement-dialog-icon"><CalendarDays size={20}/></span><h2 id={titleId}>{title}</h2></div><button type="button" className="icon-button" aria-label="Cerrar ventana" onClick={()=>close()}><X size={21}/></button></header>
     {typeof children==='function'?children(close):children}
   </dialog>;
 }

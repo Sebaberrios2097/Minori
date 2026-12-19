@@ -18,6 +18,8 @@ public record Product(string Id, string Name, string Country, string Type, strin
     public string? CardBrand { get; init; }
     public Money? AvailableBalance { get; init; }
     public string? LinkedDepositAccountId { get; init; }
+    public string? BillingMode { get; init; }
+    public string? PaymentMode { get; init; }
     public int? BillingDay { get; init; }
     public int? PaymentDay { get; init; }
     public string? NextBillingDate { get; init; }
@@ -62,6 +64,7 @@ public record FinanceCommand(long Revision, string Kind)
     public string? MovementId { get; init; }
     public MovementEdit? Edit { get; init; }
     public Commitment? Commitment { get; init; }
+    public string? CommitmentId { get; init; }
     public CreditStatement? Statement { get; init; }
     public string? EditingDate { get; init; }
     public bool Reconcile { get; init; }

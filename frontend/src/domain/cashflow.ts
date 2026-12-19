@@ -1,5 +1,5 @@
 import type { Currency, FinancialData, Transaction } from './models.ts';
-import { isCommitmentDate } from './commitments.ts';
+import { isCommitmentDate, commitmentItemsThrough } from './commitments.ts';
 import type { CardCycleEstimate } from './card-projections.ts';
 
 /** Use exact arithmetic and explicitly report totals beyond the representable range. */
@@ -55,8 +55,8 @@ export function projectionScenarioAmount(pending: number, scenario: ProjectionSc
 }
 
 /** Scenarios are monthly view state only and never imply a specific day or a real payment. */
-export function forecastEntries(data: FinancialData, cycles: CardCycleEstimate[], excluded: ReadonlySet<string>, scenarios: Readonly<Record<string, ProjectionScenario>>): ForecastEntry[] {
-  const dated = data.commitments.filter(c => c.currency === 'CLP').flatMap<ForecastEntry>(c => c.dueItems
+export function forecastEntries(data: FinancialData, cycles: CardCycleEstimate[], excluded: ReadonlySet<string>, scenarios: Readonly<Record<string, ProjectionScenario>>, through?:string): ForecastEntry[] {
+  const dated = data.commitments.filter(c => c.currency === 'CLP').flatMap<ForecastEntry>(c => (through?commitmentItemsThrough(c,through):c.dueItems)
     .filter(i => isCommitmentDate(i.date) && i.amountMinor > i.paidMinor)
     .map(i => ({ id: JSON.stringify([c.id, i.id]), name: c.name, date: i.date!, month: i.date!.slice(0, 7), kind: c.direction, minor: i.amountMinor - i.paidMinor })));
   const simulated = undatedProjectionCandidates(data).flatMap<SimulatedForecastEntry>(c => {

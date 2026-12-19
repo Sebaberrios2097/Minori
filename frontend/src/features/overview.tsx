@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowDownLeft, ArrowRight, ArrowUpRight, CalendarClock, Eye, EyeOff, HandCoins, Plus, Wallet } from 'lucide-react';
 import { useData, useSession } from '../app/providers';
-import { categorySpending, clp, commitmentItemsForMonth, currentAvailable, dateLabel, currentMonth, isSupportedProduct, monthLabel, summarizeMonth } from '../domain/finance';
+import { categorySpending, clp, commitmentMonthItems, availableWithCreditLines, dateLabel, currentMonth, isSupportedProduct, monthLabel, summarizeMonth } from '../domain/finance';
 import { Empty, Metric, MonthPicker, SectionTitle, TransactionList } from '../components/ui';
 import { MovementForm } from './forms';
 import { ExpenseBreakdown } from '../components/expense-breakdown';
@@ -13,11 +13,12 @@ export function Overview() {
   const { user } = useSession(); const { data } = useData(); const [month, setMonth] = useState(currentMonth); const [hidden, setHidden] = useState(false); const [newMovement, setNewMovement] = useState(false);
   const defaultId=defaultMovementProduct(data,'expense');
   const featured=data.products.filter(p=>p.active&&isSupportedProduct(p)).sort((a,b)=>Number(b.id===defaultId)-Number(a.id===defaultId)).slice(0,3);
-  const summary = summarizeMonth(data, month), available = currentAvailable(data), spending = summary.spent;
+  const summary = summarizeMonth(data, month), available = availableWithCreditLines(data), spending = summary.spent;
+  const balanceText=(minor:number|null)=>hidden?"••••••":minor===null?"Fuera de rango":clp(minor);
   const breakdown = categorySpending(data.categories, data.transactions, month).filter(c => c.amount > 0);
-  const due = data.commitments.flatMap(c => commitmentItemsForMonth(c.dueItems, month).filter(i => i.paidMinor < i.amountMinor).map(i => ({ ...i, name: c.name, direction: c.direction }))).sort((a, b) => a.date.localeCompare(b.date));
+  const due = data.commitments.flatMap(c => commitmentMonthItems(c,month).filter(i => i.paidMinor < i.amountMinor).map(i => ({ ...i, name: c.name, direction: c.direction }))).sort((a, b) => a.date.localeCompare(b.date));
   return <><div className="page-heading"><div><p className="eyebrow">Tu resumen financiero</p><h1>Hola, {user?.name}<span className="accent-dot">.</span></h1><p>Conoce tus gastos y compromisos de un vistazo.</p></div><div className="heading-actions"><MonthPicker month={month} onChange={setMonth}/><button className="button primary" onClick={() => setNewMovement(true)}><Plus size={19}/> Movimiento</button></div></div>
-    <div className="dashboard-grid"><section className="balance-hero"><div className="hero-top"><span><Wallet size={18} strokeWidth={1.75}/> Disponible en CLP</span><button className="hero-visibility" onClick={() => setHidden(v => !v)} aria-label={hidden ? 'Mostrar saldo' : 'Ocultar saldo'}>{hidden ? <EyeOff size={20}/> : <Eye size={20}/>}</button></div><div className="hero-number">{hidden ? '•••••••' : clp(available)}</div><p>Saldo actual de tus cuentas y efectivo</p><div className="hero-bottom"><Link to="/cuentas">Ver mis cuentas <ArrowRight size={16}/></Link><span className="hero-currency">CLP</span></div><div className="hero-decoration" aria-hidden="true"><i/><i/><i/></div></section>
+    <div className="dashboard-grid"><section className="balance-hero"><div className="hero-top"><span><Wallet size={18} strokeWidth={1.75}/> Disponible en CLP</span><button className="hero-visibility" onClick={() => setHidden(v => !v)} aria-label={hidden ? 'Mostrar saldo' : 'Ocultar saldo'}>{hidden ? <EyeOff size={20}/> : <Eye size={20}/>}</button></div><div className="hero-number">{balanceText(available.total)}</div><p>{available.hasLines?"Saldo real más cupo de líneas de crédito":"Saldo actual de tus cuentas y efectivo"}</p>{available.hasLines&&<div className="hero-credit-breakdown"><span>Saldo real <strong>{balanceText(available.real)}</strong></span><span>Líneas de crédito <strong>{balanceText(available.credit)}</strong></span></div>}<div className="hero-bottom"><Link to="/cuentas">Ver mis cuentas <ArrowRight size={16}/></Link><span className="hero-currency">CLP</span></div><div className="hero-decoration" aria-hidden="true"><i/><i/><i/></div></section>
       <Metric label="Ingresos del mes" amount={summary.earned} icon={ArrowDownLeft} tone="income" detail={`${summary.income.length} movimientos de ingreso`}/><Metric label="Gastos del mes" amount={summary.spent} icon={ArrowUpRight} tone="expense" detail={`${summary.expenses.length} movimientos de gasto`}/>
 
       <section className="panel expense-panel"><SectionTitle title="¿En qué gastaste?" subtitle={monthLabel(month)} action={<Link className="text-link" to="/categorias">Ver detalle <ArrowRight size={15}/></Link>}/><div className="chart-total"><strong>{clp(spending)}</strong><span>Gastos registrados</span></div><ExpenseBreakdown rows={breakdown} limit={6}/></section>

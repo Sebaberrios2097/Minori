@@ -3,7 +3,7 @@ import { isCommitmentDate } from './commitments.ts';
 import { addMonths, moneyDate } from './finance.ts';
 
 export const isMonthlyDay=(day:unknown):day is number=>typeof day==='number'&&Number.isInteger(day)&&day>=1&&day<=31;
-export const hasCardSchedule=(p:FinancialProduct)=>p.type==='credit-card'&&isMonthlyDay(p.billingDay)&&isMonthlyDay(p.paymentDay);
+export const hasCardSchedule=(p:FinancialProduct)=>p.type==='credit-card'&&isMonthlyDay(p.billingDay);
 
 export function monthlyDate(month:string,day:number):string {
   const following=addMonths(month,1);
@@ -11,11 +11,38 @@ export function monthlyDate(month:string,day:number):string {
   return month+'-'+String(Math.min(day,lastDay)).padStart(2,'0');
 }
 
+export function shiftDate(date:string,days:number):string {
+  return new Date(new Date(date+'T00:00:00Z').getTime()+days*86400000).toISOString().slice(0,10);
+}
+// Base national calendar: fixed dates plus published movable dates for 2026/2027.
+// This is an estimate, not a bank settlement guarantee.
+const fixedHolidays=new Set(['01-01','05-01','05-21','07-16','08-15','09-18','09-19','11-01','12-08','12-25','12-31']);
+const movableHolidays=new Set(['2026-04-03','2026-04-04','2026-06-21','2026-06-29','2026-10-12','2026-10-31','2027-03-26','2027-03-27','2027-06-21','2027-06-28','2027-09-17','2027-10-11','2027-10-31']);
+export function nextBusinessDate(date:string):string {
+  while([0,6].includes(new Date(date+'T00:00:00Z').getUTCDay())||fixedHolidays.has(date.slice(5))||movableHolidays.has(date))date=shiftDate(date,1);
+  return date;
+}
+function closingForMonth(p:FinancialProduct,month:string):string {
+  const reportedMonth=(date:string|undefined)=>{
+    if(!date)return undefined;
+    const reported=date.slice(0,7),prior=addMonths(reported,-1);
+    if(p.billingMode==='business'&&isMonthlyDay(p.billingDay)&&nextBusinessDate(monthlyDate(prior,p.billingDay))===date)return prior;
+    return reported;
+  };
+  if(p.lastBillingDate&&reportedMonth(p.lastBillingDate)===month)return p.lastBillingDate;
+  if(p.nextBillingDate&&reportedMonth(p.nextBillingDate)===month)return p.nextBillingDate;
+  const date=monthlyDate(month,p.billingDay!);
+  return p.billingMode==='business'?nextBusinessDate(date):date;
+}
 export function scheduledPayment(product:FinancialProduct,closingDate:string):string|undefined {
-  if(!hasCardSchedule(product)||!isCommitmentDate(closingDate))return;
-  const month=closingDate.slice(0,7);
-  const offset=product.paymentDay! < product.billingDay! ? 1 : 0;
-  const date=monthlyDate(addMonths(month,offset),product.paymentDay!);
+  if(!isCommitmentDate(closingDate))return;
+  if(product.nextBillingDate===closingDate&&isCommitmentDate(product.nextPaymentDueDate))return product.nextPaymentDueDate;
+  if(!isMonthlyDay(product.paymentDay))return;
+  let month=closingDate.slice(0,7);
+  if(product.billingMode==='business'&&isMonthlyDay(product.billingDay)){const prior=addMonths(month,-1);if(nextBusinessDate(monthlyDate(prior,product.billingDay))===closingDate)month=prior;}
+  const offset=product.paymentDay! < (product.billingDay??Number(closingDate.slice(-2))) ? 1 : 0;
+  const nominal=monthlyDate(addMonths(month,offset),product.paymentDay!);
+  const date=product.paymentMode==='business'?nextBusinessDate(nominal):nominal;
   // A reported exceptional closing date can be later than the nominal payment.
   return date>=closingDate?date:undefined;
 }
@@ -26,15 +53,19 @@ export interface BillingCycle {start:string;end:string;closingDate:string}
 export function scheduledCycle(product:FinancialProduct,date:string):BillingCycle|undefined {
   if(!hasCardSchedule(product)||!isCommitmentDate(date))return;
   const actual=isCommitmentDate(product.lastBillingDate)?product.lastBillingDate:undefined;
-  if(actual&&date<actual)return;
+  const inclusive=product.billingMode==='variable';
+  if(actual&&(inclusive?date<=actual:date<actual))return;
   const month=date.slice(0,7);
-  let closingMonth=date<monthlyDate(month,product.billingDay!)?month:addMonths(month,1);
-  if(actual&&closingMonth<=actual.slice(0,7))closingMonth=addMonths(actual.slice(0,7),1);
-  const startMonth=addMonths(closingMonth,-1);
-  const start=actual?.slice(0,7)===startMonth?actual:monthlyDate(startMonth,product.billingDay!);
-  const closingDate=monthlyDate(closingMonth,product.billingDay!);
-  if(date<start||date>=closingDate)return;
-  const end=new Date(new Date(closingDate+'T00:00:00Z').getTime()-86400000).toISOString().slice(0,10);
+  // Scan neighboring nominal months: a business-day shift may cross a month boundary.
+  const closes=[...new Set(Array.from({length:6},(_,i)=>closingForMonth(product,addMonths(month,i-3))))].sort();
+  const closingDate=closes.find(c=>inclusive?c>=date:c>date);
+  if(!closingDate)return;
+  const previous=closes.filter(c=>c<closingDate).at(-1);
+  if(!previous)return;
+  const anchor=actual&&actual>previous?actual:previous;
+  const start=inclusive?shiftDate(anchor,1):anchor;
+  if(date<start)return;
+  const end=inclusive?closingDate:shiftDate(closingDate,-1);
   return {start,end,closingDate};
 }
 
@@ -42,8 +73,8 @@ export function scheduledCycle(product:FinancialProduct,date:string):BillingCycl
 export function upcomingCardClose(product:FinancialProduct,today=moneyDate()):{date:string;estimated:boolean}|undefined {
   if(hasCardSchedule(product)){
     const reference=isCommitmentDate(product.lastBillingDate)&&product.lastBillingDate>today?product.lastBillingDate:today;
-    const cycle=scheduledCycle(product,reference);
-    return cycle?{date:cycle.closingDate,estimated:true}:undefined;
+    const cycle=scheduledCycle(product,product.billingMode==='variable'&&reference===product.lastBillingDate?shiftDate(reference,1):reference);
+    return cycle?{date:cycle.closingDate,estimated:cycle.closingDate!==product.nextBillingDate}:undefined;
   }
   return isCommitmentDate(product.nextBillingDate)?{date:product.nextBillingDate,estimated:false}:undefined;
 }

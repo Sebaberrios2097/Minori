@@ -21,6 +21,7 @@ export type FinanceCommand =
   | { kind: 'create-movement'; transactions: Transaction[] }
   | { kind: 'edit-movement'; movementId: string; edit: MovementEdit }
   | { kind: 'create-commitment'; commitment: Commitment }
+  | { kind: 'end-commitment'; commitmentId:string }
   | { kind: 'link-movement'; movementId:string; link?:CommitmentLink }
   | { kind: 'update-installments'; movementId:string; installmentPlan:InstallmentPlan }
   | { kind: 'reference-inclusion'; movementId:string; includedOnReferenceDate:boolean }

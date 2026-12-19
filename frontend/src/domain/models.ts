@@ -27,6 +27,8 @@ export interface FinancialProduct {
   /** A credit line may belong to one active deposit account of the same owner. */
   linkedDepositAccountId?: string;
   /** Nominal monthly days, independent from actual statement dates. */
+  billingMode?: CardDateMode;
+  paymentMode?: CardDateMode;
   billingDay?: number;
   paymentDay?: number;
   nextBillingDate?: string;
@@ -69,10 +71,11 @@ export interface Transaction {
 }
 export interface DueItem { id: string; date: string | null; amountMinor: number; paidMinor: number; }
 export type RepeatUnit = 'day' | 'week' | 'month' | 'year';
+export type CardDateMode = 'fixed' | 'business' | 'variable';
 export interface CommitmentSchedule {
   firstDate: string;
   frequency: { every: number; unit: RepeatUnit };
-  end: { kind: 'count'; count: number } | { kind: 'date'; date: string };
+  end: { kind: 'count'; count: number } | { kind: 'date'; date: string } | { kind: 'indefinite'; date?:string };
 }
 export interface Commitment {
   id: string; name: string; description?: string; direction: 'payable' | 'receivable';

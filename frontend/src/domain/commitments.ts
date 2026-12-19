@@ -56,6 +56,7 @@ export function commitmentDates(schedule: CommitmentSchedule): string[] {
     throw new Error('La cantidad de pagos debe estar entre 1 y ' + MAX_COMMITMENT_OCCURRENCES + '.');
   }
   if (end.kind === 'date' && (!isCommitmentDate(end.date) || end.date < schedule.firstDate)) throw new Error('La fecha de término debe ser igual o posterior al primer vencimiento.');
+  if (end.kind === 'indefinite') return [schedule.firstDate];
   if (end.kind !== 'date' && end.kind !== 'count') throw new Error('Selecciona cómo termina la repetición.');
 
   const result: string[] = [];
@@ -80,7 +81,23 @@ export function commitmentSchedulePreview(schedule: CommitmentSchedule, amountMi
 export function validateCommitmentSchedule(commitment: Commitment) {
   if (!commitment.schedule) return;
   if (commitment.type === 'balance') throw new Error('Un saldo único no puede tener un plan de repetición.');
+  if(commitment.schedule.end.kind==='indefinite'){if(commitment.type!=='recurring'||commitment.dueItems.length<1||commitment.dueItems.some((i,index)=>i.date!==occurrenceDate(commitment.schedule!.firstDate,commitment.schedule!.frequency,index)))throw new Error('Recurrencia indefinida inválida.');return;}
   const dates = commitmentDates(commitment.schedule);
   if (commitment.dueItems.length !== dates.length || commitment.dueItems.some((i, index) => i.date !== dates[index])) throw new Error('Los vencimientos no coinciden con el plan de repetición.');
   if (commitment.dueItems.some(item => !Number.isSafeInteger(item.amountMinor) || item.amountMinor < 1 || !Number.isSafeInteger(item.paidMinor) || item.paidMinor < 0) || !Number.isSafeInteger(commitment.dueItems.reduce((sum,item)=>sum+item.amountMinor,0))) throw new Error('El plan contiene importes fuera del rango admitido.');
+}
+
+/** Derived occurrences are read-only until the server materializes them for abonos. */
+export function commitmentItemsThrough(commitment:Commitment,through:string) {
+  const {schedule,dueItems}=commitment;
+  if(schedule?.end.kind!=='indefinite'||!dueItems.length||!isCommitmentDate(through))return dueItems;
+  if(schedule.end.date&&schedule.end.date<schedule.firstDate)return [];
+  if(schedule.end.date&&schedule.end.date<through)through=schedule.end.date;
+  const items=[...dueItems];
+  for(let index=items.length;index<100000;index++){
+    const date=occurrenceDate(schedule.firstDate,schedule.frequency,index);
+    if(!date||date>through)break;
+    items.push({id:'future-'+commitment.id+'-'+date,date,amountMinor:dueItems[0].amountMinor,paidMinor:0});
+  }
+  return items;
 }

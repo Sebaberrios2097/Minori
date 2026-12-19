@@ -76,3 +76,9 @@ Resultado final: 63/63 pruebas automatizadas correctas, npm run typecheck correc
 - Pruebas de dominio API: saldo histórico, inclusión del mismo día, transferencias con referencias independientes, cupo financiado, cuotas históricas, abono con excedente, devolución y desvinculación; generación del SQL de migración mediante EF. 37 aserciones correctas.
 - Frontend: 115 pruebas correctas, verificación TypeScript y compilación Vite. Incluye proyección de cuotas pendientes, residuo de redondeo y exclusión de cierres confirmados.
 - Pendiente: ejecución de la migración y prueba integral contra PostgreSQL y navegador. Docker Desktop no estaba iniciado durante la verificación; generar el SQL no acredita su ejecución.
+
+## Calendarios flexibles, suscripciones y ajustes de interfaz (19-12-2026)
+
+- Frontend: 119/119 pruebas automatizadas, verificación TypeScript y compilación Vite correctas. Incluyen saldo real/cupo separado, cierres variables inclusivos, fechas informadas, desplazamiento de feriados y fin de mes, compras aún sin cierre, suscripciones y finalización sin modificar abonos existentes.
+- API: compilación y 40 comprobaciones de dominio correctas, incluida conciliación de efectivo, generación de recurrencia indefinida y término conservando vencimientos. Se generó SQL idempotente de EF, se aplicaron todas las migraciones en PostgreSQL 18 temporal y se ejecutó `api/tests/smoke.ps1` ampliado contra una segunda instancia desechable: persistencia y recarga de modos de tarjeta, conciliación sin nuevos movimientos, suscripción y finalización, además de sesión y aislamiento por propietario. Ambos servidores temporales fueron detenidos. No se ha migrado Railway ni desplegado cambios.
+- Pendiente comprobar las nuevas vistas interactivamente en navegador y móvil (carruseles, encabezados persistentes, diálogo y agrupación de compromisos), y ampliar/actualizar el calendario móvil de feriados para años posteriores a 2027 y reglas específicas de bancos.

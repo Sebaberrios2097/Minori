@@ -68,18 +68,18 @@ test('guardar cambia los días recurrentes sin reescribir estados ni historial; 
   assert.equal(saved.products[0].billingDay,25);
   assert.equal(saved.products[0].paymentDay,10);
   assert.deepEqual(datedStatements(saved.products[0]),datedStatements(previous));
-  assert.throws(()=>saveManualProduct(initial,{...draft,billingDay:'32'},'card',true),/ambos días/);
-  assert.throws(()=>saveManualProduct(initial,{...draft,paymentDay:''},'card',true),/ambos días/);
-  assert.throws(()=>saveManualProduct(initial,{...draft,paymentDay:'4.5'},'card',true),/ambos días/);
+  assert.throws(()=>saveManualProduct(initial,{...draft,billingDay:'32'},'card',true),/Día mensual/);
+  assert.equal(saveManualProduct(initial,{...draft,paymentDay:''},'card',true).products[0].paymentDay,undefined);
+  assert.throws(()=>saveManualProduct(initial,{...draft,paymentDay:'4.5'},'card',true),/Día mensual/);
 });
 
-test('tarjetas antiguas proponen días al editar, conservan el estado real y no guardan fechas futuras fijas',()=>{
+test('tarjetas antiguas proponen días al editar, conservan el estado real y conservan fechas futuras informadas',()=>{
   const legacy=card({billingDay:undefined,paymentDay:undefined,lastBillingDate:'2026-11-19',nextBillingDate:'2026-12-19',paymentDueDate:'2026-12-05',nextPaymentDueDate:'2027-01-06'});
   assert.deepEqual(suggestedCardDays(legacy),{billingDay:'19',paymentDay:'6'});
   assert.deepEqual(upcomingCardClose(legacy,'2026-12-18'),{date:'2026-12-19',estimated:false});
   const saved=saveManualProduct(data(legacy),newProductDraft(legacy),'card',true).products[0];
-  assert.equal(saved.nextBillingDate,undefined);
-  assert.equal(saved.nextPaymentDueDate,undefined);
+  assert.equal(saved.nextBillingDate,legacy.nextBillingDate);
+  assert.equal(saved.nextPaymentDueDate,legacy.nextPaymentDueDate);
   assert.equal(saved.lastBillingDate,legacy.lastBillingDate);
   assert.equal(saved.paymentDueDate,legacy.paymentDueDate);
   assert.equal(saved.billingDay,19);
@@ -98,5 +98,5 @@ test('el calendario se persiste por propietario y la validación del repositorio
   assert.equal(reloaded.products.find(p=>p.id==='card').billingDay,19);
   assert.equal(reloaded.products.find(p=>p.id==='card').paymentDay,5);
   assert.equal(repo.load('another-owner').products.some(p=>p.id==='card'),false);
-  assert.throws(()=>repo.save(owner,{...reloaded,products:reloaded.products.map(p=>p.id==='card'?{...p,billingDay:0}:p)},reloaded),/ambos días/);
+  assert.throws(()=>repo.save(owner,{...reloaded,products:reloaded.products.map(p=>p.id==='card'?{...p,billingDay:0}:p)},reloaded),/Día mensual/);
 });

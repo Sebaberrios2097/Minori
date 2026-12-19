@@ -5,7 +5,7 @@ import { useData } from '../app/providers';
 import { Empty, MonthPicker, SectionTitle } from '../components/ui';
 import { AmountInput } from '../components/amount-input';
 import { productAppearanceProps } from '../components/product-appearance';
-import { addMonths, clp, commitmentItemsForMonth, currentMonth, dateLabel, formatMoney, moneyDate, monthLabel, productPath } from '../domain/finance';
+import { addMonths, clp, commitmentMonthItems, currentMonth, dateLabel, formatMoney, moneyDate, monthLabel, productPath } from '../domain/finance';
 import { cardCycleEstimates } from '../domain/card-projections';
 import { hasCardSchedule } from '../domain/card-schedule';
 import { forecastEntries, forecastTotals, sumMinor, undatedProjectionCandidates, type ForecastEntry, type ProjectionScenario, type SimulatedForecastEntry } from '../domain/cashflow';
@@ -28,7 +28,7 @@ export function Projections(){
   const cycles=cardCycleEstimates(data,today);
   const candidates=undatedProjectionCandidates(data);
   const scenarios:Record<string,ProjectionScenario>=Object.fromEntries(Object.entries(scenarioDrafts).map(([id,draft])=>[id,draft.mode==='full'?{month:draft.month,mode:'full'}:{month:draft.month,mode:'partial',minor:parseMovementMinor(draft.partial,'CLP')}]));
-  const entries=forecastEntries(data,cycles,excluded,scenarios);
+  const entries=forecastEntries(data,cycles,excluded,scenarios,addMonths(month,horizon)+"-01");
   const selectedSimulations=entries.filter(e=>e.month===month).filter(simulated);
   const scenarioCount=entries.filter(simulated).length;
   const changeScenario=(id:string,patch:Partial<SimulationDraft>)=>{
@@ -43,7 +43,7 @@ export function Projections(){
   });
   const max=Math.max(1,...rows.flatMap(r=>[r.payable??0,r.receivable??0,r.cards??0,r.simulatedPayable??0,r.simulatedReceivable??0]));
   const height=(amount:number|null)=>`${(amount??0)/max*100}%`;
-  const due=data.commitments.filter(c=>c.currency==='CLP').flatMap(c=>commitmentItemsForMonth(c.dueItems,month).filter(i=>i.paidMinor<i.amountMinor).map(i=>({...i,commitment:c,pending:i.amountMinor-i.paidMinor}))).sort((a,b)=>a.date.localeCompare(b.date));
+  const due=data.commitments.filter(c=>c.currency==='CLP').flatMap(c=>commitmentMonthItems(c,month).filter(i=>i.paidMinor<i.amountMinor).map(i=>({...i,commitment:c,pending:i.amountMinor-i.paidMinor}))).sort((a,b)=>a.date.localeCompare(b.date));
   const types=[{type:'recurring',title:'Recurrentes'},{type:'installments',title:'Cuotas'},{type:'balance',title:'Otros compromisos'}] as const;
   const toggle=(id:string)=>setExcluded(old=>{const next=new Set(old);if(next.has(id))next.delete(id);else next.add(id);return next;});
   return <>
@@ -107,13 +107,13 @@ export function Projections(){
           </div>
           {c.installmentPayment?<><dl className="projection-cycle-dates"><div><dt>Cuotas pendientes</dt><dd>{c.purchaseCount}</dd></div><div><dt>Pago previsto</dt><dd>{fullDate(c.payment!.date)}</dd></div></dl><div className="projection-cycle-amounts"><strong>{clpTotal(c.amounts[0].minor)}</strong><button type="button" className="button secondary" aria-pressed={included} onClick={()=>toggle(c.product.id)}>{included?'Incluida · excluir':'Excluida · incluir'}</button></div></>:c.cycle?<><dl className="projection-cycle-dates">
             <div><dt>Compras del período</dt><dd>{fullDate(c.cycle.start)} – {fullDate(c.cycle.end)}</dd></div>
-            <div><dt>{hasCardSchedule(c.product)?'Cierre estimado':'Cierre previsto'}</dt><dd>{fullDate(c.cycle.closingDate)}{c.cycle.closingDate<=today&&<small>Sin confirmar</small>}</dd></div>
+            <div><dt>{c.product.nextBillingDate===c.cycle.closingDate?'Cierre informado':hasCardSchedule(c.product)?'Cierre estimado':'Cierre previsto'}</dt><dd>{fullDate(c.cycle.closingDate)}{c.cycle.closingDate<=today&&<small>Sin confirmar</small>}</dd></div>
             <div><dt>Pago {c.payment?.estimated?'estimado':c.payment?'informado':''}</dt><dd>{c.payment?fullDate(c.payment.date):'Sin fecha · no incluido'}</dd></div>
           </dl><div className="projection-cycle-amounts">
             <small>{c.purchaseCount} {c.purchaseCount===1?'compra registrada':'compras registradas'}</small>
             {c.amounts.length?c.amounts.map(a=><strong key={a.currency}>{a.minor===null?'Fuera de rango':formatMoney({minor:a.minor,currency:a.currency})}</strong>):<strong>{clp(0)}</strong>}
             {c.payment&&hasClp&&<button type="button" className="button secondary projection-toggle" aria-pressed={included} aria-label={`Incluir ${name} en proyección CLP`} onClick={()=>toggle(c.product.id)}>{included?'Incluida · excluir':'Excluida · incluir'}</button>}
-          </div>{c.skippedInstallments>0&&<p className="form-help projection-cycle-note">{c.skippedInstallments} compra(s) en cuotas sin calendario confirmado, excluidas de la estimación.</p>}</>:<p className="form-help projection-cycle-note">Configura los días de facturación y pago de la tarjeta para calcular sus ciclos.</p>}
+          </div>{c.skippedInstallments>0&&<p className="form-help projection-cycle-note">{c.skippedInstallments} compra(s) en cuotas sin calendario confirmado, excluidas de la estimación.</p>}</>:<div className="projection-cycle-amounts"><p className="form-help projection-cycle-note">Próximo cierre por confirmar. No incluido en el flujo mensual.</p>{c.amounts.map(a=><strong key={a.currency}>{a.minor===null?"Fuera de rango":formatMoney({minor:a.minor,currency:a.currency})}</strong>)}</div>}
         </article>;
       })}</div>}
       {cycles.length>0&&<p className="form-help">Excluye una tarjeta si sus pagos previstos ya están registrados como compromisos. Se excluirán todos sus ciclos. Las monedas distintas de CLP se muestran por separado.</p>}

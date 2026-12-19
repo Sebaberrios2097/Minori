@@ -68,6 +68,22 @@ try {
     if ($result.user.id -ne $ownerA) { throw 'Login returned unexpected user' }
     $reloaded = Call GET /finance $a 200 $null $ownerA
     if ($reloaded.data.transactions.Count -ne 1 -or $reloaded.data.products[0].availableBalance.minor -ne 125000) { throw 'Persistence after login failed.' }
+    $cashProduct = $reloaded.data.products[0]
+    $cashProduct.availableBalance.minor = 100000
+    $cashProduct | Add-Member -NotePropertyName balanceReferenceDate -NotePropertyValue '2026-12-19' -Force
+    $reloaded = Call POST /finance/commands $a 200 @{revision=$reloaded.revision;kind='save-product';product=$cashProduct;reconcile=$true} $ownerA
+    $card = @{id="card-$id";name='Tarjeta ficticia';country='CL';type='credit-card';source='manual';active=$true;creditBalances=@(@{currency='CLP';limitMinor=100000;usedMinor=1000;availableMinor=99000});billingMode='variable';paymentMode='business';billingDay=25;paymentDay=5;lastBillingDate='2026-11-25';nextBillingDate='2026-12-24';nextPaymentDueDate='2027-01-07'}
+    $reloaded = Call POST /finance/commands $a 200 @{revision=$reloaded.revision;kind='save-product';product=$card} $ownerA
+    $start = (Get-Date).AddMonths(-1).ToString('yyyy-MM-dd')
+    $subscription = @{id="sub-$id";name='Suscripción ficticia';direction='payable';currency='CLP';type='recurring';schedule=@{firstDate=$start;frequency=@{every=1;unit='month'};end=@{kind='indefinite'}};dueItems=@(@{id="due-$id";date=$start;amountMinor=5500;paidMinor=0})}
+    $reloaded = Call POST /finance/commands $a 200 @{revision=$reloaded.revision;kind='create-commitment';commitment=$subscription} $ownerA
+    $reloaded = Call GET /finance $a 200 $null $ownerA
+    $persistedCard = $reloaded.data.products | Where-Object id -eq $card.id
+    if ($persistedCard.billingMode -ne 'variable' -or $persistedCard.paymentMode -ne 'business' -or $persistedCard.nextBillingDate -ne '2026-12-24') { throw 'Flexible card dates not persisted.' }
+    if ($reloaded.data.products[0].availableBalance.minor -ne 100000 -or $reloaded.data.transactions.Count -ne 1) { throw 'Cash reconciliation changed movements.' }
+    if ($reloaded.data.commitments[0].schedule.end.kind -ne 'indefinite') { throw 'Recurring schedule not persisted.' }
+    $reloaded = Call POST /finance/commands $a 200 @{revision=$reloaded.revision;kind='end-commitment';commitmentId=$subscription.id} $ownerA
+    if (!$reloaded.data.commitments[0].schedule.end.date) { throw 'Subscription stop not persisted.' }
     $reset = Call POST /finance/commands $a 200 @{revision=$reloaded.revision;kind='reset'} $ownerA
     if ($reset.data.transactions.Count -ne 0 -or $reset.data.products[0].availableBalance.minor -ne 0) { throw 'Reset failed.' }
     $null = Call DELETE /account $a 400 @{password="wrong-password-123"} $ownerA

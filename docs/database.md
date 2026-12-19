@@ -174,6 +174,8 @@ El diagrama muestra los atributos principales; el DDL completo está en [`Normal
 
 ## Reglas de almacenamiento
 
+- Migración `20261219160000_FlexibleSchedules`: `financial_products.billing_mode` y `payment_mode` (`text`, valores `fixed/business/variable`, opcionales). `commitment_schedules.end_kind` admite `indefinite`; `end_date` registra el término de una suscripción finalizada. Las funciones relacionales extienden la lectura y escritura sin introducir otra tabla de agregados JSONB. Revertir exige resolver antes las recurrencias indefinidas existentes.
+
 - Migración `20261219150000_FinancialFlows`: `financial_products.balance_reference_date` (`date`); `transactions.included_on_reference_date` (`boolean`), `installment_count`, `installment_paid` (`integer`), `financed_minor` (`bigint`), `first_payment_date` (`date`), `commitment_id` (`text`), `linked_minor` (`bigint`), `is_refund` (`boolean`). La FK `(account_id, commitment_id)` impide cruzar propietarios; los campos opcionales de cada plan/vínculo son coherentes mediante restricciones. Un movimiento vinculado es el registro del abono o devolución; no se duplica el movimiento. Los campos de saldo y vencimientos se actualizan dentro de la transacción existente. Las filas antiguas mantienen los nuevos campos nulos hasta su configuración.
 
 - Todas las tablas financieras poseen FK `account_id` a `financial_profiles`; las referencias entre recursos incluyen el mismo `account_id`. Los IDs ya emitidos por el dominio no se reemplazan. Las FK financieras diferibles permiten editar pares de transferencias y desvincular categorías de manera atómica. El borrado del propietario elimina todos sus registros mediante cascada.

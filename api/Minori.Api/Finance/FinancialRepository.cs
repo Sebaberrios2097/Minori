@@ -22,7 +22,9 @@ internal static class FinancialRepository
         if (row is null) return null;
         var data = JsonSerializer.Deserialize<FinancialData>(row.Data, FinanceRules.Json)
             ?? throw new InvalidOperationException("Perfil financiero inválido.");
-        return new(row.Revision, data);
+        // Refresh the read projection without writing or advancing the owner's revision.
+        // Stable occurrence IDs are persisted on the next successful command.
+        return new(row.Revision, FinanceRules.RefreshRecurring(data));
     }
 
     // Caller must hold a database transaction (registration or legacy account provisioning).

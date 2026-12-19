@@ -13,6 +13,9 @@ Este documento es el registro vivo de funcionalidades de Minori. `[x]` indica un
 - [x] **Compromisos personales:** gastos e ingresos pendientes, vencimientos, cuotas y recurrencias, simulación de pagos/cobros y gestión de abonos vinculados a movimientos (ver estado de validación abajo).
 - [x] **Facturación y proyección:** estados de cuenta manuales e historial de tarjetas, ciclos recurrentes, proyección por fecha de pago y calendario de flujo. Las estimaciones no sustituyen los datos bancarios confirmados.
 - [x] **Resumen financiero:** información mensual, distribución de gastos y próximos vencimientos.
+- [x] **Facturación flexible:** modalidades fijas, ajustadas a hábiles y variables, independientes para cierre/pago; fechas informadas prevalecen sobre estimaciones.
+- [x] **Suscripciones:** recurrencia sin término, proyección por período y finalización conservando obligaciones ya generadas.
+- [x] **Mejoras de uso:** resumen de saldo y líneas de crédito separado, corrección de efectivo por conciliación, carruseles de cuentas, alta de compromisos en modal, agrupación por categoría y encabezados persistentes.
 - [x] **Interfaz:** landing de Minori, navegación adaptativa, tema claro/oscuro y formularios de gestión financiera.
 - [x] **Persistencia:** API ASP.NET Core, PostgreSQL relacional, migraciones, aislamiento por propietario y despliegue mediante Docker. Ver [modelo relacional](database.md) y [verificaciones pendientes](validation.md).
 
@@ -25,19 +28,29 @@ Este documento es el registro vivo de funcionalidades de Minori. `[x]` indica un
 ### Compromisos compartidos
 
 - [ ] **Compartir compromisos mediante un enlace de invitación.** El propietario debe poder generar y enviar un enlace que redirija a una funcionalidad de aceptación de invitaciones de Minori.
+  - Utilizar un mismo enlace HTTPS para web y Android. Cuando exista la aplicación móvil y esté instalada, abrir preferentemente la pantalla de aceptación en Minori mediante Android App Links (evaluar asociación verificada del dominio); si no está instalada o no puede manejar el enlace, abrir esa misma funcionalidad en la web.
   - Si la persona destinataria no ha iniciado sesión, solicitar autenticación y continuar el flujo al regresar.
   - Al aceptar, vincular el compromiso a la cuenta autenticada de la persona destinataria, sin duplicar el compromiso ni dar acceso a los demás datos financieros del propietario.
   - Cada enlace debe tener una vigencia limitada y ser de un solo uso: tras una aceptación exitosa o su expiración, no podrá utilizarse nuevamente.
   - Validar vigencia, uso y permisos en la API; el enlace no debe conceder por sí solo acceso al compromiso ni exponer datos financieros en su URL.
   - Pendiente de definir: duración de la invitación, información compartida, roles y permisos de lectura/edición, revocación y desvinculación. Ver [arquitectura](architecture.md).
 
+### Aplicación móvil Android
+
+- [ ] **Desarrollar una aplicación de Minori para Android.** Consumir la misma API y conservar las reglas financieras, la identidad visual y el aislamiento por propietario de la versión web. Definir el stack móvil, el alcance inicial y la estructura del código dentro del repositorio.
+- [ ] **Distribución mediante GitHub.** Mantener el código fuente y los APK de las versiones publicadas en GitHub. Evaluar GitHub Releases para alojar los APK firmados y sus metadatos de versión, y GitHub Actions para automatizar compilación, firma y publicación. Definir cómo se accederá a las descargas si el repositorio es privado, sin incluir tokens de acceso ni claves de firma en el APK o en el código fuente.
+- [ ] **Búsqueda de actualizaciones al iniciar.** Consultar GitHub directamente al abrir la aplicación, comparar la versión instalada con la última versión estable publicada y detectar si hay una actualización disponible. Contemplar ausencia de conexión o fallos de consulta sin impedir innecesariamente el uso de la aplicación.
+- [ ] **Actualización integrada de APK.** Automatizar, en la medida permitida por Android, la descarga, validación e inicio del proceso de instalación de una nueva versión desde la propia aplicación, sin exigir al usuario buscar el archivo manualmente ni desinstalar Minori. Conservar el identificador de paquete, la firma compatible y el versionado ascendente para permitir la actualización sobre la instalación existente sin pérdida de datos. Evaluar permisos de instalación desde orígenes externos y las confirmaciones exigidas por Android; no asumir que se puede instalar silenciosamente. Proteger la clave de firma y verificar la integridad y autenticidad de los APK antes de instalarlos.
+- [ ] **Apertura de enlaces de Minori en Android.** Implementar y probar el flujo de invitaciones a compromisos descrito arriba, con retorno al enlace tras autenticarse, alternativa web y las mismas validaciones de expiración, uso único y autorización en la API.
+
 ### Otras funcionalidades y verificaciones por completar
 
 - [ ] Integración bancaria Okaname y sincronización de productos/movimientos.
 - [ ] Importación de cartolas y estados de cuenta bancarios mediante plantillas; evaluar lectura asistida por IA posteriormente.
 - [ ] Facturación y conciliación bancaria automáticas, conciliación de pagos por cuota, importes variables por cuota e indicadores de mora y bloqueo confirmados.
+- [ ] Mantener y ampliar el calendario de días hábiles (feriados nacionales móviles cubiertos inicialmente para 2026–2027); validar reglas de cada banco y completar pruebas de calendarios y suscripciones en PostgreSQL/navegador.
 - [ ] Beneficios reales por fecha y producto financiero vinculado, con fuentes y elegibilidad verificadas.
-- [ ] Presupuestos, metas y aplicación móvil nativa.
+- [ ] Presupuestos y metas.
 - [ ] Recuperación de cuenta, persistencia híbrida/offline y sincronización voluntaria (alcance por definir).
 - [ ] Completar pruebas integrales en navegador/PostgreSQL, revisión de accesibilidad, seguridad y preparación para uso público. La reactivación de los flujos legales queda pendiente antes de una publicación pública.
 

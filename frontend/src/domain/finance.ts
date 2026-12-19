@@ -1,4 +1,5 @@
-import type { Category, Currency, FinancialData, DueItem, FinancialProduct, Money, Transaction } from './models';
+import { commitmentItemsThrough } from './commitments.ts';
+import type { Commitment, Category, Currency, FinancialData, DueItem, FinancialProduct, Money, Transaction } from './models';
 
 export const currencyFactors: Record<Currency, number> = { CLP: 1, USD: 100, CLF: 10000 };
 export const formatMoney = ({ minor, currency }: Money): string => {
@@ -18,15 +19,23 @@ export const currentMonth = () => moneyDate().slice(0, 7);
 export const spendable = (product: FinancialProduct) => product.active && (product.type === 'depositary' || product.type === 'cash');
 export const isInternalTransfer = (transaction: Transaction) => transaction.kind === 'transfer' || transaction.kind === 'card-payment';
 export const currentAvailable = (data: FinancialData) => data.products.filter(spendable).reduce((sum, p) => sum + (p.availableBalance?.currency === 'CLP' ? p.availableBalance.minor : 0), 0);
+export function availableWithCreditLines(data:FinancialData) {
+  const safe=(n:bigint):number|null=>n>BigInt(Number.MAX_SAFE_INTEGER)?null:Number(n);
+  const real=data.products.filter(spendable).reduce((sum,p)=>sum+BigInt(p.availableBalance?.currency==='CLP'?p.availableBalance.minor:0),0n);
+  const lines=data.products.filter(p=>p.active&&p.type==='credit-line');
+  const credit=lines.reduce((sum,p)=>sum+BigInt(p.creditBalances.find(b=>b.currency==='CLP')?.availableMinor??0),0n);
+  return {real:safe(real),credit:safe(credit),total:safe(real+credit),hasLines:lines.length>0};
+}
 /** A balance without a due date has no month of obligation. */
 export const commitmentItemsForMonth = (items: DueItem[], month: string) => items.filter((item): item is DueItem & { date: string } => typeof item.date === 'string' && item.date.startsWith(month + '-'));
+export const commitmentMonthItems=(c:Commitment,month:string)=>{const end=new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5)),0)).getUTCDate();return commitmentItemsForMonth(commitmentItemsThrough(c,month+'-'+String(end).padStart(2,'0')),month);};
 export const undatedCommitmentItems = (items: DueItem[]) => items.filter(item => item.date === null);
 export const pendingCommitmentAmount = (items: DueItem[]) => items.reduce((sum, item) => sum + Math.max(0, item.amountMinor - item.paidMinor), 0);
 export const summarizeMonth = (data: FinancialData, month: string) => {
   const transactions = data.transactions.filter(t => t.date.startsWith(month));
   const expenses = transactions.filter(t => t.kind === 'expense' && t.amount.currency === 'CLP');
   const income = transactions.filter(t => t.kind === 'income' && t.amount.currency === 'CLP');
-  const sumDirection = (direction: 'payable' | 'receivable') => data.commitments.filter(c => c.direction === direction && c.currency === 'CLP').flatMap(c => commitmentItemsForMonth(c.dueItems, month)).reduce((sum, i) => sum + Math.max(0, i.amountMinor - i.paidMinor), 0);
+  const sumDirection = (direction: 'payable' | 'receivable') => data.commitments.filter(c => c.direction === direction && c.currency === 'CLP').flatMap(c => commitmentMonthItems(c, month)).reduce((sum, i) => sum + Math.max(0, i.amountMinor - i.paidMinor), 0);
   return { transactions, expenses, income, spent: expenses.reduce((s, t) => s - t.amount.minor, 0), earned: income.reduce((s, t) => s + t.amount.minor, 0), payable: sumDirection('payable'), receivable: sumDirection('receivable') };
 };
 export const productLabel: Record<FinancialProduct['type'], string> = { depositary: 'Cuenta bancaria', 'credit-card': 'Tarjeta de crédito', 'credit-line': 'Línea de crédito', cash: 'Efectivo', investment: 'Inversión', 'time-deposit': 'Depósito a plazo', other: 'Otro producto' };
