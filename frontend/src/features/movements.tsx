@@ -11,6 +11,8 @@ import { groupMovementsByDate, isMovementProduct, movementAmountInput, movementE
 import type { FinancialData, Transaction } from '../domain/models';
 
 import { CategoryChooser, MovementForm } from './movement-editor';
+import { LinkFields, InstallmentFields, ReferenceField } from './financial-flow-fields';
+import { impactsBalance } from '../domain/movements';
 
 function longDate(date:string){return new Intl.DateTimeFormat('es-CL',{dateStyle:'long',timeZone:'UTC'}).format(new Date(date+'T00:00:00Z'));}
 function groupDate(date:string){return new Intl.DateTimeFormat('es-CL',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(date+'T00:00:00Z'));}
@@ -34,6 +36,8 @@ function MovementDetail({transaction:t,onSaved}:{transaction:Transaction;onSaved
   const [expanded,setExpanded]=useState<'source'|'destination'|null>(null);
   const [error,setError]=useState('');
   const [saved,setSaved]=useState(false);
+  const [linkDraft,setLinkDraft]=useState({commitmentId:t.commitmentLink?.commitmentId??'',linkedAmount:t.commitmentLink?String(t.commitmentLink.minor):'',refund:t.commitmentLink?.refund??false});
+  const [planDraft,setPlanDraft]=useState({installmentCount:String(t.installmentPlan?.totalCount??1),paidCount:String(t.installmentPlan?.paidCount??0),financed:String(t.installmentPlan?.financedMinor??''),firstPaymentDate:t.installmentPlan?.firstPaymentDate??''});
   const nameInput=useRef<HTMLInputElement>(null);
   const sources=data.products.filter(p=>isMovementProduct(p,draft.kind,t.amount.currency));
   const destinations=data.products.filter(p=>p.id!==draft.productId&&isMovementProduct(p,'expense',t.amount.currency));
@@ -61,12 +65,14 @@ function MovementDetail({transaction:t,onSaved}:{transaction:Transaction;onSaved
     }catch(err){setError(err instanceof Error?err.message:'No pudimos guardar los cambios.');}
   };
   const product=data.products.find(p=>p.id===t.productId);
+  const saveFlow=async(command:Parameters<typeof update>[0])=>{setError('');try{await update(command);setSaved(true);}catch(err){setError(err instanceof Error?err.message:'No se pudo guardar.');}};
   const counterpart=data.transactions.find(m=>m.id===t.counterpartId);
   const counterpartProduct=data.products.find(p=>p.id===counterpart?.productId);
   const details=[
     ['Glosa registrada',t.description||t.name],
     ['Fecha del movimiento',longDate(t.date)],
     ['Origen',t.source==='manual'?'Registro manual':'Okaname'],
+    ['Efecto en saldo',impactsBalance(product,t.date,t.includedOnReferenceDate)?'Afecta saldo o cupo':'Histórico · incluido en saldo'],
     ...(t.originalAmount?[['Monto original',formatMoney(t.originalAmount)+' '+t.originalAmount.currency]]:[]),
     ...(t.processingDate?[['Fecha de procesamiento',longDate(t.processingDate)]]:[]),
     ...(t.observedAt?[['Última observación',new Date(t.observedAt).toLocaleString('es-CL')]]:[]),
@@ -93,6 +99,9 @@ function MovementDetail({transaction:t,onSaved}:{transaction:Transaction;onSaved
       {context.internal&&<ProductCarousel products={destinations} value={draft.toId} label="Cuenta o tarjeta de destino" expanded={expanded==='destination'} onExpand={()=>{setCategoryOpen(false);setExpanded(expanded==='destination'?null:'destination');}} onChange={toId=>{change({toId});setExpanded(null);}}/>}
     </div>:<div className="movement-detail-section"><h3>Cuenta o tarjeta</h3>{product?<Link className="detail-payment-link" to={productPath(product.id)} aria-label={'Ver '+(product.alias??product.name)}><PaymentProductFace product={product}/><span className="text-link">Ver cuenta <ChevronRight size={15}/></span></Link>:<span className="muted-text">Producto no disponible</span>}</div>}
     <section className="movement-detail-info"><h3>Información del movimiento</h3><dl>{details.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></section>
+    {!editing&&product?.balanceReferenceDate===t.date&&<ReferenceField product={product} date={t.date} included={t.includedOnReferenceDate} onChange={includedOnReferenceDate=>void saveFlow({kind:'reference-inclusion',movementId:t.id,includedOnReferenceDate})}/>}
+    {!editing&&t.installmentPlan&&<section className="movement-detail-section form-stack"><h3>Plan de cuotas</h3><InstallmentFields count={planDraft.installmentCount} paid={planDraft.paidCount} financed={planDraft.financed} first={planDraft.firstPaymentDate} amount={Math.abs(t.amount.minor)} onChange={patch=>setPlanDraft(old=>({...old,...patch}))}/><button type="button" className="button secondary" onClick={()=>void saveFlow({kind:'update-installments',movementId:t.id,installmentPlan:{totalCount:Number(planDraft.installmentCount),paidCount:Number(planDraft.paidCount),financedMinor:Number(planDraft.financed||Math.abs(t.amount.minor)),firstPaymentDate:planDraft.firstPaymentDate}})}>Guardar plan de cuotas</button></section>}
+    {!editing&&!context.internal&&t.amount.currency==='CLP'&&<section className="movement-detail-section form-stack"><h3>Compromiso asociado</h3><LinkFields data={data} kind={t.kind} value={linkDraft.commitmentId} amount={linkDraft.linkedAmount} refund={linkDraft.refund} onChange={patch=>setLinkDraft(old=>({...old,...patch}))}/><button type="button" className="button secondary" onClick={()=>void saveFlow({kind:'link-movement',movementId:t.id,link:linkDraft.commitmentId?{commitmentId:linkDraft.commitmentId,minor:Number(linkDraft.linkedAmount||Math.abs(t.amount.minor)),refund:linkDraft.refund}:undefined})}>Guardar vínculo</button></section>}
     </div></div>
     {(editing||dirty||error)&&<footer className="movement-detail-actions">{error&&<p className="form-error" role="alert">{error}</p>}<div><button type="button" className="button secondary" onClick={cancel}>Cancelar</button><button type="submit" className="button primary"><Check size={16}/> {editing?'Guardar cambios':'Guardar nota'}</button></div></footer>}
   </form>;

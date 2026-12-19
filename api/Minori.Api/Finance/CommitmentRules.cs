@@ -5,6 +5,36 @@ namespace Minori.Api.Finance;
 
 public static partial class FinanceRules
 {
+    static void ValidateLink(FinancialData d,Transaction t,CommitmentLink link)
+    {
+        var c=d.Commitments.SingleOrDefault(c=>c.Id==link.CommitmentId)??throw new FinanceException("Compromiso no disponible.");
+        var expense=(c.Direction=="payable")!=link.Refund;
+        Require(t.Kind==(expense?"expense":"income")&&t.Amount.Currency==c.Currency&&Positive(link.Minor)&&link.Minor<=Math.Abs(t.Amount.Minor),"El abono o devolución no es compatible con el movimiento.");
+    }
+    static FinancialData LinkMovement(FinancialData d,string? id,CommitmentLink? link)
+    {
+        var t=d.Transactions.SingleOrDefault(t=>t.Id==id)??throw new FinanceException("Movimiento no disponible.");
+        if(link!=null)ValidateLink(d,t,link);
+        return d with{Transactions=d.Transactions.Select(x=>x.Id==id?x with{CommitmentLink=link}:x).ToArray()};
+    }
+    static FinancialData RecalculateCommitments(FinancialData d)
+    {
+        var links=d.Transactions.Where(t=>t.CommitmentLink!=null).ToArray();
+        foreach(var t in links)ValidateLink(d,t,t.CommitmentLink!);
+        return d with{Commitments=d.Commitments.Select(c=>{
+            var total=c.DueItems.Aggregate(BigInteger.Zero,(s,i)=>s+i.AmountMinor);
+            BigInteger net=0;
+            foreach(var t in links.Where(t=>t.CommitmentLink!.CommitmentId==c.Id).OrderBy(t=>t.Date,StringComparer.Ordinal).ThenBy(t=>t.CommitmentLink!.Refund))
+            {
+                var l=t.CommitmentLink!;
+                if(l.Refund)Require(net-total>=l.Minor,"La devolución supera el excedente disponible.");
+                net+=l.Refund?-l.Minor:l.Minor;
+                Require(net<=MaxMinor,"El total de abonos supera el rango permitido.");
+            }
+            var left=net;
+            return c with{DueItems=c.DueItems.Select(i=>{var paid=BigInteger.Min(left,i.AmountMinor);left-=paid;return i with{PaidMinor=(long)paid};}).ToArray()};
+        }).ToArray()};
+    }
     static DateOnly? Occurrence(DateOnly start,Frequency f,int index)
     {
         try {var step=checked(f.Every*index);return f.Unit switch{"day"=>start.AddDays(step),"week"=>start.AddDays(checked(step*7)),"month"=>start.AddMonths(step),"year"=>start.AddYears(step),_=>null};}

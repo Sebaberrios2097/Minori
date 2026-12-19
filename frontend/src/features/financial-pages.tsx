@@ -8,6 +8,9 @@ import { AccountForm, CommitmentForm } from './forms';
 import { ManagedProductCard } from './managed-product-card';
 import { frequencyLabel } from '../domain/commitments';
 import type { Commitment, DueItem, ProductType } from '../domain/models';
+import { MovementForm } from './movement-editor';
+import { newMovementDraft, defaultMovementProduct } from '../domain/movements';
+import { AmountInput } from '../components/amount-input';
 
 
 export function Accounts() {
@@ -32,13 +35,13 @@ export function Accounts() {
   </>;
 }
 export { Movements } from './movements';
-function CommitmentCard({ commitment: c, items, undated = false, onClick }: { commitment: Commitment; items: DueItem[]; undated?: boolean; onClick: () => void }) {
+function CommitmentCard({ commitment: c, items, undated = false, excess = false, onClick }: { commitment: Commitment; items: DueItem[]; undated?: boolean; excess?:boolean; onClick: () => void }) {
   const total = items.reduce((s,i) => s + i.amountMinor, 0);
   const pending = pendingCommitmentAmount(items);
   const paid = total - pending;
   const money = (minor: number) => formatMoney({ minor, currency: c.currency });
   return <button type="button" className="panel commitment-card" onClick={onClick}>
-    <div className="commitment-card-heading"><span className={'badge '+(c.direction === 'receivable' ? 'badge-income' : '')}>{c.direction === 'payable' ? 'Por pagar' : 'Por cobrar'}</span><span className="commitment-state">{pending === 0 ? 'Saldado' : paid > 0 ? 'Parcial' : 'Pendiente'}</span></div>
+    <div className="commitment-card-heading"><span className={'badge '+(c.direction === 'receivable' ? 'badge-income' : '')}>{c.direction === 'payable' ? 'Por pagar' : 'Por cobrar'}</span><span className="commitment-state">{excess?'Excedente':pending === 0 ? 'Saldado' : paid > 0 ? 'Parcial' : 'Pendiente'}</span></div>
     <h3>{c.name}</h3><span className="muted-text">{undated ? 'Saldo pendiente · Sin fecha límite' : 'Pendiente del mes' + (c.schedule ? ' · ' + frequencyLabel(c.schedule.frequency) + (items.length > 1 ? ' · ' + items.length + ' vencimientos' : '') : '')}</span>
     <strong>{money(pending)}</strong>
     <div className="bar-track"><div className="bar-fill" style={{ width: (total ? paid/total*100 : 0)+'%', background:'var(--brand)' }}/></div>
@@ -73,16 +76,23 @@ function CommitmentDueCard({ item, commitment }: { item: DueItem; commitment: Co
   </article>;
 }
 
-function CommitmentDetail({ commitment }: { commitment: Commitment }) {
+function CommitmentDetail({ commitment, onNewMovement }: { commitment: Commitment; onNewMovement:(refund:boolean)=>void }) {
+  const {data,update}=useData();
+  const [refund,setRefund]=useState(false),[movementId,setMovementId]=useState(''),[minor,setMinor]=useState(''),[error,setError]=useState('');
+  const linked=data.transactions.filter(t=>t.commitmentLink?.commitmentId===commitment.id).sort((a,b)=>b.date.localeCompare(a.date));
+  const net=linked.reduce((s,t)=>s+(t.commitmentLink!.refund?-1:1)*t.commitmentLink!.minor,0);
   const money = (minor: number) => formatMoney({ minor, currency: commitment.currency });
   const total = commitment.dueItems.reduce((sum, item) => sum + item.amountMinor, 0);
   const paid = commitment.dueItems.reduce((sum, item) => sum + item.paidMinor, 0);
+  const excess=Math.max(0,net-total);
+  const candidates=data.transactions.filter(t=>!t.commitmentLink&&t.amount.currency===commitment.currency&&t.kind===(((commitment.direction==='payable')!==refund)?'expense':'income'));
+  const saveLink=async(id:string,remove=false)=>{setError('');try{const t=data.transactions.find(t=>t.id===id);if(!t)return;await update({kind:'link-movement',movementId:id,link:remove?undefined:{commitmentId:commitment.id,minor:Number(minor||Math.abs(t.amount.minor)),refund}});setMovementId('');setMinor('');}catch(err){setError(err instanceof Error?err.message:'No se pudo actualizar el abono.');}};
   return <div className="detail-block commitment-detail">
     <span className={'badge '+(commitment.direction === 'receivable' ? 'badge-income' : '')}>{commitment.direction === 'payable' ? 'Por pagar' : 'Por cobrar'}</span>
     {commitment.description && <div><h3>Notas</h3><p>{commitment.description}</p></div>}
     <section className="commitment-detail-summary" aria-label="Resumen del compromiso">
       <div className="commitment-detail-main"><span>Saldo pendiente total</span><strong>{money(pendingCommitmentAmount(commitment.dueItems))}</strong></div>
-      <dl className="commitment-detail-totals"><div><dt>Total del compromiso</dt><dd>{money(total)}</dd></div><div><dt>{commitment.direction === 'payable' ? 'Total abonado' : 'Total cobrado'}</dt><dd className="commitment-paid-amount">{money(paid)}</dd></div></dl>
+      <dl className="commitment-detail-totals"><div><dt>Total del compromiso</dt><dd>{money(total)}</dd></div><div><dt>{commitment.direction === 'payable' ? 'Abonado al compromiso' : 'Cobrado del compromiso'}</dt><dd className="commitment-paid-amount">{money(paid)}</dd></div>{excess>0&&<div><dt>Total neto con excedente</dt><dd>{money(net)}</dd></div>}</dl>
     </section>
     {commitment.schedule && <div className="commitment-plan-summary"><CalendarDays size={19} aria-hidden="true"/><strong>{frequencyLabel(commitment.schedule.frequency)}</strong><span>· {commitment.dueItems.length} pagos programados</span><span>· Último vencimiento: {new Intl.DateTimeFormat('es-CL', {dateStyle:'medium',timeZone:'UTC'}).format(new Date(commitment.dueItems[commitment.dueItems.length-1].date + 'T00:00:00Z'))}</span></div>}
     <section className="commitment-detail-obligations">
@@ -90,21 +100,28 @@ function CommitmentDetail({ commitment }: { commitment: Commitment }) {
       <div className="commitment-due-list">{commitment.dueItems.map(item => <CommitmentDueCard key={item.id} item={item} commitment={commitment}/>)}</div>
       {!commitment.dueItems.length && <Empty title="Sin obligaciones registradas"/>}
     </section>
-    <p className="form-help">El detalle de abonos y las devoluciones se habilitarán con el flujo financiero definitivo.</p>
+    <section className="form-stack"><h3>Historial de abonos y devoluciones</h3>{excess>0&&<p className="form-help">Excedente pendiente de devolución: <strong>{money(excess)}</strong></p>}
+      {linked.length?linked.map(t=><article className="commitment-due-card" key={t.id}><div className="commitment-due-body"><strong>{t.name}</strong><small>{t.date} · {t.commitmentLink!.refund?'Devolución':'Abono'}</small><strong>{money(t.commitmentLink!.minor)}</strong><button type="button" className="button secondary" onClick={()=>void saveLink(t.id,true)}>Desvincular</button></div></article>):<Empty title="Sin abonos registrados"/>}
+      <button type="button" className="button primary" onClick={()=>onNewMovement(false)}>Registrar abono</button>{excess>0&&<button type="button" className="button secondary" onClick={()=>onNewMovement(true)}>Registrar devolución</button>}
+      <label className="checkbox-label"><input type="checkbox" checked={refund} onChange={e=>{setRefund(e.target.checked);setMovementId('');}}/> Vincular una devolución</label>
+      <label>Movimiento existente<select value={movementId} onChange={e=>setMovementId(e.target.value)}><option value="">Seleccionar movimiento</option>{candidates.map(t=><option key={t.id} value={t.id}>{t.date} · {t.name} · {money(Math.abs(t.amount.minor))}</option>)}</select></label>{movementId&&<><label>Abono parcial (vacío = total)<AmountInput currency="CLP" value={minor} onValueChange={setMinor}/></label><button type="button" className="button secondary" onClick={()=>void saveLink(movementId)}>Vincular movimiento</button></>}{error&&<p role="alert" className="form-error">{error}</p>}
+    </section>
   </div>;
 }
 
 export function Commitments() {
-  const { data } = useData();
+  const { data,setMovementDraft } = useData();
   const [month, setMonth] = useState(currentMonth);
   const [direction, setDirection] = useState<'all' | 'payable' | 'receivable'>('all');
   const [selected, setSelected] = useState('');
   const [adding, setAdding] = useState(false);
+  const [addingMovement,setAddingMovement]=useState(false);
   const summary = summarizeMonth(data, month);
   const commitment = data.commitments.find(c => c.id === selected);
   const records = data.commitments.filter(c => direction === 'all' || c.direction === direction);
   const dated = records.map(c => ({ c, items: commitmentItemsForMonth(c.dueItems, month) })).filter(r => r.items.length);
   const undated = records.map(c => ({ c, items: undatedCommitmentItems(c.dueItems) })).filter(r => r.items.length);
+  const excessRecords=records.filter(c=>data.transactions.filter(t=>t.commitmentLink?.commitmentId===c.id).reduce((s,t)=>s+(t.commitmentLink!.refund?-1:1)*t.commitmentLink!.minor,0)>c.dueItems.reduce((s,i)=>s+i.amountMinor,0));
   return <>
     <div className="page-heading"><div><h1>Compromisos<span className="accent-dot">.</span></h1><p>Conoce cuánto queda por pagar y cuánto queda por cobrar.</p></div><div className="heading-actions"><MonthPicker month={month} onChange={setMonth}/><button className="button primary" onClick={() => setAdding(true)}><Plus size={19}/> Nuevo compromiso</button></div></div>
     <div className="two-summary"><div className="panel small-summary"><CalendarDays size={20}/><span>Por pagar este mes</span><strong>{clp(summary.payable)}</strong></div><div className="panel small-summary"><ArrowDownLeft className="income-text"/><span>Por cobrar este mes</span><strong className="income-text">{clp(summary.receivable)}</strong></div></div>
@@ -116,8 +133,10 @@ export function Commitments() {
       <div className="commitments-grid">{undated.map(({c,items})=><CommitmentCard key={c.id} commitment={c} items={items} undated onClick={()=>setSelected(c.id)}/>)}</div>
     </section>}
     {adding && <CommitmentForm onClose={() => setAdding(false)}/>}
+    {excessRecords.length>0&&<section className="commitment-period"><SectionTitle title="Excedentes por devolver"/><div className="commitments-grid">{excessRecords.map(c=><CommitmentCard key={c.id} commitment={c} items={c.dueItems} excess onClick={()=>setSelected(c.id)}/>)}</div></section>}
     {commitment && <SideDrawer title={commitment.name} onClose={() => setSelected('')}>
-      <CommitmentDetail commitment={commitment}/>
+      <CommitmentDetail key={commitment.id} commitment={commitment} onNewMovement={refund=>{const kind=((commitment.direction==='payable')!==refund)?'expense':'income';setMovementDraft({...newMovementDraft(data),kind,productId:defaultMovementProduct(data,kind),name:commitment.name,commitmentId:commitment.id,refund});setSelected('');setAddingMovement(true);}}/>
     </SideDrawer>}
+    {addingMovement&&<MovementForm onClose={()=>setAddingMovement(false)}/>}
   </>;
 }

@@ -67,7 +67,7 @@ export function forecastEntries(data: FinancialData, cycles: CardCycleEstimate[]
   });
   const cardPayments = cycles.flatMap<ForecastEntry>(c => {
     const amount = c.amounts.find(a => a.currency === 'CLP');
-    return c.payment && amount && !excluded.has(c.product.id) ? [{ id: JSON.stringify([c.product.id, c.cycle?.closingDate, 'card']), name: c.product.alias ?? c.product.name, date: c.payment.date, month: c.payment.date.slice(0, 7), kind: 'card', minor: amount.minor }] : [];
+    return c.payment && amount && !excluded.has(c.product.id) ? [{ id: JSON.stringify([c.product.id, c.installmentPayment?c.payment.date:c.cycle?.closingDate, c.installmentPayment?'installments':'card']), name: (c.product.alias ?? c.product.name)+(c.installmentPayment?' · Cuotas':''), date: c.payment.date, month: c.payment.date.slice(0, 7), kind: 'card', minor: amount.minor }] : [];
   });
   return [...dated, ...simulated, ...cardPayments].sort((a, b) => a.month.localeCompare(b.month) || (a.date ?? '\uffff').localeCompare(b.date ?? '\uffff'));
 }

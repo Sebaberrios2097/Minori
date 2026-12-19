@@ -28,10 +28,18 @@ public record Product(string Id, string Name, string Country, string Type, strin
     public CreditStatement[]? StatementHistory { get; init; }
     public Appearance? Appearance { get; init; }
     public bool? SystemManaged { get; init; }
+    public string? BalanceReferenceDate { get; init; }
 }
+public record InstallmentPlan(int TotalCount, int PaidCount, long FinancedMinor, string FirstPaymentDate);
+public record CommitmentLink(string CommitmentId, long Minor, bool Refund = false);
 public record Category(string Id, string Name, string Color, string Uses, string? ParentId = null, string? Icon = null);
 public record Transaction(string Id, string ProductId, string Name, string Description, Money Amount, string Date, string Kind, string Source,
-    string? Note = null, string? CategoryId = null, string? CounterpartId = null);
+    string? Note = null, string? CategoryId = null, string? CounterpartId = null)
+{
+    public bool? IncludedOnReferenceDate { get; init; }
+    public InstallmentPlan? InstallmentPlan { get; init; }
+    public CommitmentLink? CommitmentLink { get; init; }
+}
 public record DueItem(string Id, [property:JsonIgnore(Condition=JsonIgnoreCondition.Never)] string? Date, long AmountMinor, long PaidMinor);
 public record Frequency(int Every, string Unit);
 public record ScheduleEnd(string Kind, int? Count = null, string? Date = null);
@@ -56,6 +64,10 @@ public record FinanceCommand(long Revision, string Kind)
     public Commitment? Commitment { get; init; }
     public CreditStatement? Statement { get; init; }
     public string? EditingDate { get; init; }
+    public bool Reconcile { get; init; }
+    public CommitmentLink? Link { get; init; }
+    public InstallmentPlan? InstallmentPlan { get; init; }
+    public bool? IncludedOnReferenceDate { get; init; }
 }
 public sealed class FinancialProfile
 {

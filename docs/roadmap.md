@@ -1,9 +1,60 @@
-# Plan de implementación
+# Roadmap de Minori
 
-> **Estado vigente (18-12-2026):** la aplicación utiliza API y PostgreSQL para todas las cuentas y finanzas; frontend y API se sirven desde una imagen Docker. El Blueprint de Render describe la configuración; los documentos y flujos legales 1.0 se conservan suspendidos durante el uso privado (ver [reactivación](privacy.md)). Las secciones de fases previas conservadas abajo son históricas y no describen funcionalidades vigentes cuando discrepan de [despliegue y operación](deployment.md). No hay analítica ni beneficios publicados; la persistencia local financiera está fuera del producto.
+> **Última actualización: 19-12-2026.** La aplicación utiliza API y PostgreSQL con un modelo financiero relacional; frontend y API se sirven desde una imagen Docker. Los documentos y flujos legales 1.0 se conservan suspendidos durante el uso privado (ver [reactivación](privacy.md)). No hay analítica ni beneficios reales publicados. Las secciones históricas se conservan como registro de evolución, no como lista vigente de pendientes.
+
+Este documento es el registro vivo de funcionalidades de Minori. `[x]` indica una funcionalidad implementada en el código, no necesariamente desplegada ni validada de extremo a extremo; `[ ]` indica una funcionalidad o verificación pendiente. Anotar aquí las nuevas ideas antes de implementarlas, sin asignarles automáticamente una versión o fecha de entrega.
+
+## Funcionalidades implementadas
+
+- [x] **Cuenta y sesión:** registro con alias, correo y contraseña; inicio y cierre de sesión, edición de alias y eliminación de cuenta.
+- [x] **Productos financieros:** cuentas de depósito, tarjetas de crédito, líneas de crédito vinculables y efectivo base; alta y edición manual, personalización de tarjetas, selección de producto predeterminado y detalle por cuenta.
+- [x] **Movimientos:** ingresos, gastos y transferencias internas, registro, detalle y edición; selección de subcategorías, notas y filtros.
+- [x] **Categorías:** catálogo inicial automático, administración de categorías y subcategorías, colores, íconos y usos múltiples, eliminación sin borrar los movimientos asociados.
+- [x] **Compromisos personales:** gastos e ingresos pendientes, vencimientos, cuotas y recurrencias, simulación de pagos/cobros y gestión de abonos vinculados a movimientos (ver estado de validación abajo).
+- [x] **Facturación y proyección:** estados de cuenta manuales e historial de tarjetas, ciclos recurrentes, proyección por fecha de pago y calendario de flujo. Las estimaciones no sustituyen los datos bancarios confirmados.
+- [x] **Resumen financiero:** información mensual, distribución de gastos y próximos vencimientos.
+- [x] **Interfaz:** landing de Minori, navegación adaptativa, tema claro/oscuro y formularios de gestión financiera.
+- [x] **Persistencia:** API ASP.NET Core, PostgreSQL relacional, migraciones, aislamiento por propietario y despliegue mediante Docker. Ver [modelo relacional](database.md) y [verificaciones pendientes](validation.md).
+
+## Funcionalidades pendientes (backlog vigente)
+
+### Autenticación
+
+- [ ] **Inicio de sesión con Google.** Revisar factibilidad técnica de integrar Google OAuth 2.0/OpenID Connect con la autenticación actual de Minori. Definir qué cuenta de correo se utilizará para gestionar el proyecto y las credenciales en Google Cloud, así como el correo de soporte/contacto si corresponde. Evaluar el flujo de alta o vinculación con cuentas existentes, evitando duplicidades y manteniendo el aislamiento por propietario. No se ha elegido todavía el correo ni se ha configurado la integración.
+
+### Compromisos compartidos
+
+- [ ] **Compartir compromisos mediante un enlace de invitación.** El propietario debe poder generar y enviar un enlace que redirija a una funcionalidad de aceptación de invitaciones de Minori.
+  - Si la persona destinataria no ha iniciado sesión, solicitar autenticación y continuar el flujo al regresar.
+  - Al aceptar, vincular el compromiso a la cuenta autenticada de la persona destinataria, sin duplicar el compromiso ni dar acceso a los demás datos financieros del propietario.
+  - Cada enlace debe tener una vigencia limitada y ser de un solo uso: tras una aceptación exitosa o su expiración, no podrá utilizarse nuevamente.
+  - Validar vigencia, uso y permisos en la API; el enlace no debe conceder por sí solo acceso al compromiso ni exponer datos financieros en su URL.
+  - Pendiente de definir: duración de la invitación, información compartida, roles y permisos de lectura/edición, revocación y desvinculación. Ver [arquitectura](architecture.md).
+
+### Otras funcionalidades y verificaciones por completar
+
+- [ ] Integración bancaria Okaname y sincronización de productos/movimientos.
+- [ ] Importación de cartolas y estados de cuenta bancarios mediante plantillas; evaluar lectura asistida por IA posteriormente.
+- [ ] Facturación y conciliación bancaria automáticas, conciliación de pagos por cuota, importes variables por cuota e indicadores de mora y bloqueo confirmados.
+- [ ] Beneficios reales por fecha y producto financiero vinculado, con fuentes y elegibilidad verificadas.
+- [ ] Presupuestos, metas y aplicación móvil nativa.
+- [ ] Recuperación de cuenta, persistencia híbrida/offline y sincronización voluntaria (alcance por definir).
+- [ ] Completar pruebas integrales en navegador/PostgreSQL, revisión de accesibilidad, seguridad y preparación para uso público. La reactivación de los flujos legales queda pendiente antes de una publicación pública.
 
 
-## Entrega de interfaz inicial
+## Flujos funcionales prioritarios para uso personal (19-12-2026)
+
+- [x] **Saldo de referencia y movimientos históricos.** Registrar por producto (cuentas de depósito, tarjetas, líneas y efectivo) el saldo o cupo utilizado observado y su fecha de referencia. Los movimientos ya incluidos en ese valor deben conservarse en el historial y estadísticas sin volver a aplicarse al saldo; los posteriores deben ajustarlo normalmente. Resolver explícitamente los movimientos del mismo día, la conciliación de saldos, las correcciones de movimientos y cada lado de una transferencia según la referencia de su producto. Mostrar el efecto al registrar o editar y persistir la referencia y el criterio de inclusión en PostgreSQL, con validación en API.
+- [x] **Compras con tarjeta en cuotas.** Permitir registrar monto original, número de cuotas, modalidad con/sin interés, monto financiado y primera fecha de pago. Contemplar compras históricas parcialmente pagadas y cuotas pendientes, sin duplicar el cupo utilizado ya informado. Distinguir la compra del calendario de pagos, aplicar el monto financiado al cupo según corresponda y proyectar únicamente las cuotas pendientes por ciclo y vencimiento, sin duplicar estados de cuenta confirmados ni pagos. Persistir el plan de cuotas y sus vínculos en PostgreSQL y validar en API; contemplar diferencias de redondeo y correcciones.
+- [x] **Vinculación de movimientos con compromisos y abonos reales.** Permitir elegir un compromiso compatible al registrar o editar un movimiento y asignar un abono total o parcial; también acceder al flujo desde el compromiso. Mantener un historial de abonos vinculados, saldo pendiente y estado; contemplar excedentes, devoluciones y correcciones conforme a [reglas financieras](financial-rules.md). Un movimiento no puede contar dos veces ni afectar dos veces el saldo del producto; aplicar el vínculo y la actualización del compromiso de forma atómica y por propietario en API/PostgreSQL. La simulación de abonos no sustituye este flujo.
+
+- [ ] Verificar la migración FinancialFlows en PostgreSQL y el flujo completo en navegador; la conciliación automática de pagos bancarios por cuota y el registro de importes variables por cuota siguen pendientes.
+
+## Histórico de implementación
+
+Las siguientes fases documentan decisiones y entregas anteriores; las funcionalidades vigentes y los pendientes se consultan en las secciones anteriores. Algunos elementos de prototipo fueron reemplazados por la API y el modelo relacional actual.
+
+### Entrega de interfaz inicial
 
 - [x] Monorepo local con área reservada de API.
 - [x] React, TypeScript, Vite y módulos de navegación web; tema claro/oscuro.
@@ -20,7 +71,7 @@
 - [ ] Definir e incorporar tipografía final.
 - [ ] Detallar y revisar diseño con el usuario; auditoría de accesibilidad y pruebas de componentes/flujo extensas.
 
-## Fase 1: privacidad, alcance y modelo comercial
+### Fase 1: privacidad, alcance y modelo comercial
 
 - [x] Levantamiento de decisiones iniciales ([privacy.md](privacy.md)): objetivo internacional, público mayor de edad con autodeclaración, correo sin verificación obligatoria para alta/uso ordinario, alias obligatorio, sincronización local opcional, ingreso manual, sugerencias y estadísticas anónimas, soporte excepcional, freemium y posible publicidad sin cesión de datos, beta privada → pública → comercial.
 - [x] Responsable previsto confirmado a título personal y borradores v0.2 de política/condiciones incorporados en las rutas públicas, con sus textos fuente descargables; no son políticas vigentes ni se ha publicado una versión de producción.
@@ -30,7 +81,7 @@
 - [ ] Revisar alcance y permisos de compromisos compartidos mediante invitación antes de construir o habilitar funcionalidad; adjuntos y Okaname quedan fuera del lanzamiento inicial.
 - [ ] No habilitar beta con datos reales hasta completar comprobación de privacidad, autenticación, autorización, infraestructura y seguridad. No presentar el levantamiento como acreditación de cumplimiento.
 
-## Prueba de persistencia local
+### Prueba de persistencia local
 
 - [x] Cuentas ficticias creadas desde cero, declaración 18+, aceptación de borradores v0.3 y sesión local.
 - [x] Finanzas persistentes en localStorage, alta con efectivo base de $0 y catálogo de categorías base aprovisionado automáticamente, sin movimientos de ejemplo; separación funcional por ID, exportación, reset y eliminación local.
@@ -39,7 +90,7 @@
 - [x] Alta/edición manual de productos, estrella predeterminada en cards, personalización visual y asociación de líneas a cuentas de depósito. Cupos CLP/USD, fechas y montos facturados/pago mínimo manuales de tarjetas; ciclos y conciliación de estados de cuenta automáticos pendientes.
 - [x] Módulo Facturación de tarjetas: estados de cuenta manuales por cierre, historial, filtro mensual, total por moneda, fechas de pago y próximos cierres informados. Pendientes: facturación y conciliación bancaria automáticas, mora y bloqueos confirmados.
 
-## API y dominio completo (pendiente)
+### API y dominio completo (pendiente)
 
 - Autenticación y autorización real multiusuario, PostgreSQL para cuentas/sincronización opcional, repositorio local, transacciones, migraciones, pruebas de aislamiento y de sincronización, contratos OpenAPI.
 - [ ] Aprovisionar automáticamente el catálogo completo de categorías y subcategorías base de cada cuenta nueva en el alta de la API, junto con el efectivo de $0 CLP, de forma transaccional e idempotente, por propietario. Disponible desde el primer acceso sin botón ni petición adicional; conservar los datos existentes al vincular/sincronizar. Ver criterios de aceptación en [architecture.md](architecture.md).
@@ -47,18 +98,18 @@
 - Gestión real de derechos y consentimientos, texto legal y políticas operativas revisadas, gestión de incidentes y respaldo.
 - Despliegue Docker Compose, HTTPS y recuperación; verificar producción y publicación Git.
 
-## Futuro
+### Futuro
 
 Integración Okaname, estados de cuenta/ciclos y facturación, presupuestos, metas, compromisos colaborativos y app móvil nativa. Reutilizar contratos y design tokens, no asumir reutilización literal del DOM en móvil.
 
-## Primer incremento API
+### Primer incremento API
 
 - [x] Proyecto ASP.NET Core 10, modelo inicial de cuentas/sesiones, migración y documentación OpenAPI.
 - [x] Cliente React de cuenta optativo en Development, con datos financieros locales independientes.
 - [ ] Verificar integración contra PostgreSQL y en navegador; completar requisitos de seguridad y privacidad de cuenta real.
 - [ ] Diseñar e implementar el contrato de sincronización voluntaria y recursos financieros con validaciones de servidor.
 
-## Persistencia directa en API (módulos disponibles)
+### Persistencia directa en API (módulos disponibles)
 
 - [x] Cliente React de cuenta y finanzas conectado exclusivamente a API.
 - [x] Comandos financieros de productos, preferencias, categorías, movimientos, compromisos, facturación, reset y eliminación.

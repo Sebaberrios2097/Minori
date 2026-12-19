@@ -7,7 +7,7 @@ import { InlineSelect } from '../components/inline-select';
 import { AmountInput } from '../components/amount-input';
 import { InstitutionSelect } from '../components/institution-select';
 import { productAppearanceProps } from '../components/product-appearance';
-import { formatMoney, productLabel } from '../domain/finance';
+import { formatMoney, productLabel, moneyDate } from '../domain/finance';
 import { isCommitmentDate } from '../domain/commitments';
 import { hasCardSchedule } from '../domain/card-schedule';
 import { accountKinds, availableCredit, cardBrands, cardPatterns, cardVisual, creditExcess, isCreditProduct, newProductDraft, parseProductAmount, productPalettes, saveManualProduct, setDraftInternational, type CreditDraft, type ProductDraft } from '../domain/products';
@@ -149,6 +149,8 @@ function AppearanceEditor({appearance,onChange,preview}: {appearance?:ProductApp
 export function AccountForm({ onClose, product, initialType='depositary' }: { onClose:()=>void; product?:FinancialProduct; initialType?:ProductType }) {
   const { data, update }=useData();
   const [draft,setDraft]=useState(()=>newProductDraft(product,initialType));
+  const [reconcile,setReconcile]=useState(false);
+  const [referenceDate,setReferenceDate]=useState(()=>product?.balanceReferenceDate??moneyDate());
   const [error,setError]=useState('');
   const credit=isCreditProduct(draft),card=draft.type==='credit-card',cash=draft.type==='cash';
   const change=(patch:Partial<ProductDraft>)=>{setDraft(d=>({...d,...patch}));setError('');};
@@ -170,7 +172,12 @@ export function AccountForm({ onClose, product, initialType='depositary' }: { on
   const linked=depositAccounts.find(p=>p.id===draft.linkedDepositAccountId);
   const submit=async (e:FormEvent,close:CloseDialog)=>{
     e.preventDefault();
-    try{const id=product?.id??crypto.randomUUID(); const prepared=saveManualProduct(data,draft,id,!!product).products.find(p=>p.id===id)!; await update({kind:'save-product',product:prepared});close();}
+    try{const id=product?.id??crypto.randomUUID(); const prepared=saveManualProduct(data,draft,id,!!product).products.find(p=>p.id===id)!;
+      if(!product||reconcile){if(!isCommitmentDate(referenceDate)||referenceDate>moneyDate())throw new Error('Selecciona una fecha de referencia válida, hasta hoy.');prepared.balanceReferenceDate=referenceDate;}
+      else prepared.balanceReferenceDate=product.balanceReferenceDate;
+      if(cash&&reconcile)prepared.availableBalance={currency:'CLP',minor:parseProductAmount(draft.balance,'CLP','Saldo')};
+      if(product&&!reconcile&&(prepared.availableBalance?.minor!==product.availableBalance?.minor||prepared.creditBalances.some(b=>b.usedMinor!==(product.creditBalances.find(x=>x.currency===b.currency)?.usedMinor??0))))throw new Error('Activa Conciliar saldo para modificar el saldo o cupo utilizado.');
+      await update({kind:'save-product',product:prepared,reconcile});close();}
     catch(err){setError(err instanceof Error?err.message:'No se pudo guardar el producto.');}
   };
   return <SideDrawer title={product?'Editar producto financiero':'Agregar producto financiero'} onClose={onClose}>
@@ -201,6 +208,10 @@ export function AccountForm({ onClose, product, initialType='depositary' }: { on
         {card&&<label className="checkbox-label international-toggle"><input type="checkbox" checked={draft.credits.some(b=>b.currency==='USD')} onChange={e=>{setDraft(d=>setDraftInternational(d,e.target.checked));setError('');}}/> Tiene cupo internacional (USD)</label>}
         {product&&<p className="form-help">Los cupos se actualizan con los movimientos; corregirlos aquí cambia los valores actuales, no el historial.</p>}
       </EditorSection>:!cash&&<EditorSection title="Saldo"><div className="product-editor-fields"><AmountRow label={product?'Saldo actual':'Saldo inicial'} currency={balanceCurrency} value={draft.balance} onChange={balance=>change({balance})}/></div>{product&&<p className="form-help">Editar el saldo corrige el valor actual sin agregar movimientos históricos.</p>}</EditorSection>}
+      <EditorSection title="Fecha de referencia del saldo">
+        {product&&<label className="checkbox-label"><input type="checkbox" checked={reconcile} onChange={e=>{setReconcile(e.target.checked);setReferenceDate(e.target.checked?moneyDate():product.balanceReferenceDate??moneyDate());}}/> Conciliar saldo o cupo utilizado</label>}
+        {(!product||reconcile)?<><DateRow label="Saldo observado al" value={referenceDate} onChange={setReferenceDate} required/>{cash&&<AmountRow label="Efectivo observado" currency="CLP" value={draft.balance} onChange={balance=>change({balance})}/>}<p className="form-help">Los movimientos anteriores ya están incluidos. Los del mismo día se pueden marcar individualmente. Al conciliar, los movimientos registrados hasta la referencia se consideran incluidos.</p></>:<p className="form-help">{product?.balanceReferenceDate??'Sin referencia; concilia para registrar movimientos históricos sin duplicar el saldo.'}</p>}
+      </EditorSection>
       {card&&<EditorSection title="Facturación y pago">
         <div className="product-editor-fields">
           <InlineSelect label="Día de facturación" value={draft.billingDay} options={monthlyDayOptions} onChange={billingDay=>change({billingDay,nextBillingDate:'',nextPaymentDueDate:''})}/>

@@ -1,4 +1,4 @@
-import type { Category, Commitment, CreditStatement, FinancialData, FinancialProduct, Session, Transaction, UserProfile } from '../domain/models';
+import type { Category, Commitment, CommitmentLink, InstallmentPlan, CreditStatement, FinancialData, FinancialProduct, Session, Transaction, UserProfile } from '../domain/models';
 import type { MovementEdit } from '../domain/movements';
 /* Uso privado: contrato legal anterior conservado para reactivación.
 export const LEGAL_VERSION = "1.0";
@@ -13,7 +13,7 @@ export type AccountInfo = { profile: UserProfile; createdAt: string };
 export type AccountSession = { session: Session; user: UserProfile };
 export type FinancialSnapshot = { revision: number; data: FinancialData };
 export type FinanceCommand =
-  | { kind: 'save-product'; product: FinancialProduct }
+  | { kind: 'save-product'; product: FinancialProduct; reconcile?:boolean }
   | { kind: 'default-product'; productId: string }
   | { kind: 'save-category'; category: Category }
   | { kind: 'delete-category'; categoryId: string }
@@ -21,6 +21,9 @@ export type FinanceCommand =
   | { kind: 'create-movement'; transactions: Transaction[] }
   | { kind: 'edit-movement'; movementId: string; edit: MovementEdit }
   | { kind: 'create-commitment'; commitment: Commitment }
+  | { kind: 'link-movement'; movementId:string; link?:CommitmentLink }
+  | { kind: 'update-installments'; movementId:string; installmentPlan:InstallmentPlan }
+  | { kind: 'reference-inclusion'; movementId:string; includedOnReferenceDate:boolean }
   | { kind: 'record-statement'; productId: string; statement: CreditStatement; editingDate?: string }
   | { kind: 'reset' };
 

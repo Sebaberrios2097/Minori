@@ -2,7 +2,7 @@ import type { Currency, FinancialData, FinancialProduct } from './models.ts';
 import { isCommitmentDate } from './commitments.ts';
 import { addMonths, moneyDate } from './finance.ts';
 import { isCreditCard } from './card-statements.ts';
-import { hasCardSchedule, scheduledCycle, scheduledPayment, type BillingCycle } from './card-schedule.ts';
+import { hasCardSchedule, monthlyDate, scheduledCycle, scheduledPayment, type BillingCycle } from './card-schedule.ts';
 
 const monthNumber=(date:string)=>Number(date.slice(0,4))*12+Number(date.slice(5,7))-1;
 const safeMinor=(value:bigint)=>value<=BigInt(Number.MAX_SAFE_INTEGER)?Number(value):null;
@@ -34,11 +34,12 @@ export interface CardCycleEstimate {
   amounts:{currency:Currency;minor:number|null}[];
   purchaseCount:number;
   skippedInstallments:number;
+  installmentPayment?:boolean;
 }
 
 /** Current cycle plus estimated closes payable this month or later. Never register statements. */
 export function cardCycleEstimates(data:FinancialData,today=moneyDate()):CardCycleEstimate[] {
-  return data.products.filter(isCreditCard).flatMap<CardCycleEstimate>(product=>{
+  const regular=data.products.filter(isCreditCard).flatMap<CardCycleEstimate>(product=>{
     if(hasCardSchedule(product)){
       const current=scheduledCycle(product,today);
       const groups=new Map<string,{cycle:BillingCycle;payment?:CardCycleEstimate['payment'];amounts:Map<Currency,bigint>;purchaseCount:number;skippedInstallments:number}>();
@@ -59,6 +60,7 @@ export function cardCycleEstimates(data:FinancialData,today=moneyDate()):CardCyc
         const cycle=scheduledCycle(product,date);
         const group=cycle&&getGroup(cycle);
         if(!group)continue;
+        if(t.installmentPlan)continue;
         if(t.installments&&t.installments.totalCount>1){group.skippedInstallments++;continue;}
         group.amounts.set(t.amount.currency,(group.amounts.get(t.amount.currency)??0n)-BigInt(t.amount.minor));
         group.purchaseCount++;
@@ -75,12 +77,31 @@ export function cardCycleEstimates(data:FinancialData,today=moneyDate()):CardCyc
       if(t.productId!==product.id||t.kind!=='expense'||t.billingStatus==='billed'||!Number.isSafeInteger(t.amount.minor)||t.amount.minor>=0||!isCommitmentDate(t.date)||t.date>today)continue;
       const date=isCommitmentDate(t.processingDate)?t.processingDate:t.date;
       if(date<start||date>=closingDate||date>today)continue;
+      if(t.installmentPlan)continue;
       if(t.installments&&t.installments.totalCount>1){skippedInstallments++;continue;}
       amounts.set(t.amount.currency,(amounts.get(t.amount.currency)??0n)-BigInt(t.amount.minor));
       purchaseCount++;
     }
     return [{product,cycle:{start,end,closingDate},payment:expectedCardPayment(product,today),amounts:[...amounts].map(([currency,sum])=>({currency,minor:safeMinor(sum)})),purchaseCount,skippedInstallments}];
   });
+  const plans:CardCycleEstimate[]=[];
+  for(const product of data.products.filter(isCreditCard)){
+    const grouped=new Map<string,{minor:bigint;count:number}>();
+    for(const t of data.transactions){
+      const p=t.installmentPlan;
+      if(t.productId!==product.id||!p||t.date>today||t.amount.currency!=='CLP')continue;
+      const base=BigInt(p.financedMinor)/BigInt(p.totalCount),remainder=BigInt(p.financedMinor)%BigInt(p.totalCount);
+      for(let i=p.paidCount;i<p.totalCount;i++){
+        const date=monthlyDate(addMonths(p.firstPaymentDate.slice(0,7),i),Number(p.firstPaymentDate.slice(8)));
+        if(date.slice(0,7)<today.slice(0,7))continue;
+        const closing=hasCardSchedule(product)?monthlyDate(addMonths(date.slice(0,7),product.paymentDay!<product.billingDay!?-1:0),product.billingDay!):undefined;
+        if((closing&&product.lastBillingDate&&closing<=product.lastBillingDate)||product.paymentDueDate===date||product.statementHistory?.some(s=>s.dueDate===date))continue;
+        const old=grouped.get(date)??{minor:0n,count:0};old.minor+=base+(i===p.totalCount-1?remainder:0n);old.count++;grouped.set(date,old);
+      }
+    }
+    for(const [date,value] of grouped)plans.push({product,payment:{date,estimated:true},amounts:[{currency:'CLP',minor:safeMinor(value.minor)}],purchaseCount:value.count,skippedInstallments:0,installmentPayment:true});
+  }
+  return [...regular,...plans.sort((a,b)=>a.payment!.date.localeCompare(b.payment!.date))];
 }
 
 /** Payment month, not purchase/closing month; never mix currencies or double-count closed statements. */

@@ -26,6 +26,7 @@ public static partial class FinanceRules
     }
     static void ValidateProduct(Product p,FinancialData d)
     {
+        Require(OptionalDate(p.BalanceReferenceDate),"Fecha de referencia inválida.");
         Require(Id(p.Id)&&Text(p.Name,70)&&Optional(p.Alias,40)&&Optional(p.InstitutionName,60)&&Optional(p.InstitutionCode,80)&&p.Country=="CL"&&Types.Contains(p.Type)&&p.Source=="manual","Producto inválido.");
         Require(p.Last4==null || Regex.IsMatch(p.Last4,@"^\d{4}$"),"Solo se admiten los últimos cuatro dígitos.");
         Require(p.AccountKind==null || new[]{"checking","sight","savings","wallet","other"}.Contains(p.AccountKind),"Clase de cuenta inválida.");
@@ -53,7 +54,7 @@ public static partial class FinanceRules
             foreach(var s in p.StatementHistory??[]){ValidateStatement(Need(s));Require(p.LastBillingDate!=null&&string.CompareOrdinal(s.BillingDate,p.LastBillingDate)<0&&dates.Add(s.BillingDate),"Cierres anteriores duplicados o inválidos.");}
         }
     }
-    static FinancialData SaveProduct(FinancialData d,Product p)
+    static FinancialData SaveProduct(FinancialData d,Product p,bool reconcile)
     {
         ValidateProduct(p,d);
         var old=d.Products.SingleOrDefault(x=>x.Id==p.Id);
@@ -68,15 +69,18 @@ public static partial class FinanceRules
         }
         else
         {
+            Require(reconcile||p.BalanceReferenceDate==old.BalanceReferenceDate,"Confirma la conciliación del saldo.");
+            if(old.BalanceReferenceDate!=null&&!reconcile)Require(Same(p.AvailableBalance,old.AvailableBalance)&&p.CreditBalances.All(b=>b.UsedMinor==(old.CreditBalances.SingleOrDefault(x=>x.Currency==b.Currency)?.UsedMinor??0)),"Confirma la conciliación para modificar el saldo o cupo utilizado.");
+            if(reconcile)Require(p.BalanceReferenceDate!=null&&NotBefore(p.BalanceReferenceDate,old.BalanceReferenceDate)&&!d.Transactions.Any(t=>t.ProductId==p.Id&&string.CompareOrdinal(t.Date,p.BalanceReferenceDate)>0),"La referencia debe cubrir todos los movimientos registrados.");
             Require(old.Active&&p.Type==old.Type&&p.Source==old.Source&&p.SystemManaged==old.SystemManaged,"No se puede cambiar el tipo, origen o propiedad del producto.");
             Require(Same(old.StatementHistory,p.StatementHistory),"Edita los cierres desde Facturación.");
-            if(old.Type=="cash")Require(p.Name==old.Name&&Same(p.AvailableBalance,old.AvailableBalance)&&p.InstitutionCode==null&&p.InstitutionName==null&&p.Last4==null,"El saldo y nombre del efectivo se conservan.");
+            if(old.Type=="cash")Require(p.Name==old.Name&&(reconcile||Same(p.AvailableBalance,old.AvailableBalance))&&p.InstitutionCode==null&&p.InstitutionName==null&&p.Last4==null,"El saldo y nombre del efectivo se conservan.");
             foreach(var b in old.CreditBalances)
                 if(!p.CreditBalances.Any(n=>n.Currency==b.Currency))
                     Require(b.UsedMinor==0&&!(old.StatementAmounts??[]).Any(a=>a.Currency==b.Currency&&a.BilledMinor>0)&&!d.Transactions.Any(t=>t.ProductId==old.Id&&t.Amount.Currency==b.Currency),"No se puede retirar una moneda con deuda, facturación o movimientos.");
             if(old.AvailableBalance!=null)Require(p.AvailableBalance?.Currency==old.AvailableBalance.Currency,"No se puede cambiar la moneda del saldo.");
         }
-        return d with {Products=old==null?[..d.Products,p]:d.Products.Select(x=>x.Id==p.Id?p:x).ToArray()};
+        return d with {Products=old==null?[..d.Products,p]:d.Products.Select(x=>x.Id==p.Id?p:x).ToArray(), Transactions=reconcile?d.Transactions.Select(t=>t.ProductId==p.Id?t with{IncludedOnReferenceDate=t.Date==p.BalanceReferenceDate?true:null}:t).ToArray():d.Transactions};
     }
     static FinancialData RecordStatement(FinancialData d,string? id,CreditStatement statement,string? editingDate)
     {

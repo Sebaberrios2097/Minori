@@ -16,6 +16,30 @@ public static partial class FinanceRules
         Require(Internal(t)?Id(t.CounterpartId):t.CounterpartId==null,"Vínculo de transferencia inválido.");
         Require(Eligible(p,t.Amount!.Minor<0&&Internal(t)?"transfer":kind=="income"?"income":"expense",t.Amount.Currency),"Producto no compatible con el movimiento.");
         CategoryAllowed(d,t.CategoryId,kind=="card-payment"?"transfer":kind);
+        if(t.InstallmentPlan is {} plan)ValidateInstallments(t,p,plan);
+        if(t.CommitmentLink is {} link)ValidateLink(d,t,link);
+    }
+    static bool ImpactsBalance(Product p,Transaction t) => p.BalanceReferenceDate==null||string.CompareOrdinal(t.Date,p.BalanceReferenceDate)>0||t.Date==p.BalanceReferenceDate&&t.IncludedOnReferenceDate!=true;
+    static long BalanceMinor(Transaction t) => t.InstallmentPlan is {} p?-p.FinancedMinor:t.Amount.Minor;
+    static void ValidateInstallments(Transaction t,Product product,InstallmentPlan p)
+    {
+        Require(product.Type=="credit-card"&&t.Kind=="expense"&&p.TotalCount is >=2 and <=120&&p.PaidCount>=0&&p.PaidCount<=p.TotalCount&&Positive(p.FinancedMinor)&&p.FinancedMinor>=-t.Amount.Minor&&p.FinancedMinor>=p.TotalCount&&Date(p.FirstPaymentDate)&&NotBefore(p.FirstPaymentDate,t.Date),"Plan de cuotas inválido.");
+        Require(DateOnly.ParseExact(p.FirstPaymentDate,"yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture).Year<=9989,"Fecha de cuota fuera de rango.");
+    }
+    static FinancialData UpdateInstallments(FinancialData d,string? id,InstallmentPlan plan)
+    {
+        var t=d.Transactions.SingleOrDefault(t=>t.Id==id)??throw new FinanceException("Movimiento no disponible.");
+        Require(t.InstallmentPlan!=null,"El movimiento no tiene un plan de cuotas.");
+        ValidateInstallments(t,FindProduct(d,t.ProductId),plan);
+        var updated=t with{InstallmentPlan=plan};
+        return ApplyDeltas(d,[t],[updated]) with{Transactions=d.Transactions.Select(x=>x.Id==id?updated:x).ToArray()};
+    }
+    static FinancialData SetReferenceInclusion(FinancialData d,string? id,bool included)
+    {
+        var t=d.Transactions.SingleOrDefault(t=>t.Id==id)??throw new FinanceException("Movimiento no disponible.");
+        Require(t.Date==FindProduct(d,t.ProductId).BalanceReferenceDate,"Solo se define inclusión en la fecha de referencia.");
+        var updated=t with{IncludedOnReferenceDate=included};
+        return ApplyDeltas(d,[t],[updated]) with{Transactions=d.Transactions.Select(x=>x.Id==id?updated:x).ToArray()};
     }
     static void ValidatePair(Transaction t,Transaction counterpart,FinancialData d)
     {
@@ -27,7 +51,7 @@ public static partial class FinanceRules
     {
         var deltas=new Dictionary<(string,string),BigInteger>();
         foreach(var (records,sign) in new[]{(before,-1),(after,1)})
-            foreach(var t in records){var key=(t.ProductId,t.Amount.Currency);deltas[key]=deltas.GetValueOrDefault(key)+(BigInteger)t.Amount.Minor*sign;}
+            foreach(var t in records){if(!ImpactsBalance(FindProduct(d,t.ProductId),t))continue;var key=(t.ProductId,t.Amount.Currency);deltas[key]=deltas.GetValueOrDefault(key)+(BigInteger)BalanceMinor(t)*sign;}
         var products=d.Products.Select(p=>
         {
             foreach(var ((id,currency),delta) in deltas)
@@ -56,7 +80,7 @@ public static partial class FinanceRules
     static FinancialData CreateMovement(FinancialData d,Transaction[] entries)
     {
         Require(entries.Length is 1 or 2&&entries.All(t=>t!=null)&&entries.Select(t=>t.Id).Distinct().Count()==entries.Length&&!entries.Any(t=>d.Transactions.Any(o=>o.Id==t.Id)),"Identificadores de movimiento inválidos o duplicados.");
-        foreach(var t in entries){ValidateTransaction(t,d);Require(t.Amount.Currency=="CLP","Los nuevos movimientos manuales son en CLP.");}
+        foreach(var t in entries){ValidateTransaction(t,d);Require(t.Amount.Currency=="CLP","Los nuevos movimientos manuales son en CLP.");Require(t.InstallmentPlan==null||t.InstallmentPlan.PaidCount==0||!ImpactsBalance(FindProduct(d,t.ProductId),t),"Las cuotas ya pagadas requieren una compra incluida en el saldo de referencia.");}
         if(entries.Length==2){Require(entries.All(Internal),"Solo una transferencia admite dos registros.");ValidatePair(entries[0],entries[1],d);}
         else Require(!Internal(entries[0]),"La transferencia requiere una contraparte.");
         return ApplyDeltas(d,[],entries) with {Transactions=[..entries,..d.Transactions]};
@@ -69,6 +93,7 @@ public static partial class FinanceRules
         Transaction[] before=[t],after=[updated];
         if(edit.Financial is {} f)
         {
+            Require(t.InstallmentPlan==null,"Edita el plan de cuotas por separado.");
             Require(Date(f.Date)&&Positive(f.Minor),"Fecha o monto inválido.");
             var source=FindProduct(d,f.ProductId);
             if(Internal(t))
@@ -89,6 +114,7 @@ public static partial class FinanceRules
                 after=[updated with{ProductId=source.Id,Kind=f.Kind,Date=f.Date,Amount=new(t.Amount.Currency,f.Kind=="expense"?-f.Minor:f.Minor)}];
             }
         }
+        after=after.Select(m=>before.Any(b=>b.Id==m.Id&&(b.Date!=m.Date||b.ProductId!=m.ProductId))?m with{IncludedOnReferenceDate=null}:m).ToArray();
         foreach(var m in after)ValidateTransaction(m,d);
         var replacements=after.ToDictionary(t=>t.Id);
         return ApplyDeltas(d,before,after) with {Transactions=d.Transactions.Select(t=>replacements.GetValueOrDefault(t.Id,t)).ToArray()};

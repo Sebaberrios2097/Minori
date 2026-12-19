@@ -3,6 +3,9 @@ using Microsoft.Extensions.Configuration;
 using Npgsql;
 using Minori.Api.Finance;
 using Minori.Api.Accounts;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 var owner=Guid.NewGuid();
 var other=Guid.NewGuid();
@@ -65,4 +68,44 @@ Check(d.Products[1].StatementHistory?.Length==1&&d.Products[1].CreditBalances[0]
 Reject(()=>Apply(new(0,"record-statement"){ProductId=card.Id,Statement=new("2026-12-19",[new("CLP",40000,1000)])}),"Duplicate statement");
 d=Apply(new(0,"reset"));
 Check(d.Products.Length==1&&d.Transactions.Length==0&&d.Commitments.Length==0&&d.Categories.Length==0&&d.Products[0].AvailableBalance!.Minor==0,"Reset");
+var account=new Product("account","Cuenta ficticia","CL","depositary","manual",true,[]) {AvailableBalance=new("CLP",50000),BalanceReferenceDate="2026-12-19"};
+d=Apply(new(0,"save-product"){Product=account});
+var historical=new Transaction("historical",account.Id,"Gasto histórico","Gasto",new("CLP",-80000),"2026-11-10","expense","manual");
+d=Apply(new(0,"create-movement"){Transactions=[historical]});
+Check(d.Products.Single(p=>p.Id==account.Id).AvailableBalance!.Minor==50000,"Historical expense ignores current balance and funds limit");
+var sameDay=historical with{Id="same-day",Date="2026-12-19",Amount=new("CLP",-10000),IncludedOnReferenceDate=true};
+d=Apply(new(0,"create-movement"){Transactions=[sameDay]});
+d=Apply(new(0,"reference-inclusion"){MovementId=sameDay.Id,IncludedOnReferenceDate=false});
+Check(d.Products.Single(p=>p.Id==account.Id).AvailableBalance!.Minor==40000,"Same-day inclusion correction");
+d=Apply(new(0,"save-product"){Product=card with{CreditBalances=[new("CLP",500000,0,500000)],BalanceReferenceDate="2026-12-19"}});
+var installment=charge with{Id="installment",Date="2026-12-20",Amount=new("CLP",-100000),InstallmentPlan=new(3,0,120001,"2027-02-05")};
+d=Apply(new(0,"create-movement"){Transactions=[installment]});
+Check(d.Products.Single(p=>p.Id==card.Id).CreditBalances[0].UsedMinor==120001,"Financed amount affects credit once");
+d=Apply(new(0,"update-installments"){MovementId=installment.Id,InstallmentPlan=installment.InstallmentPlan! with{PaidCount=1}});
+Check(d.Products.Single(p=>p.Id==card.Id).CreditBalances[0].UsedMinor==120001,"Recording paid count does not recreate bank payment");
+d=Apply(new(0,"create-commitment"){Commitment=new("linked","Compromiso ficticio","payable","CLP","balance",[new("linked-due",null,7000,0)])});
+d=Apply(new(0,"link-movement"){MovementId=sameDay.Id,Link=new("linked",9000)});
+Check(d.Commitments.Single().DueItems[0].PaidMinor==7000&&d.Products.Single(p=>p.Id==account.Id).AvailableBalance!.Minor==40000,"Linked movement settles only once and retains excess");
+var refund=new Transaction("refund",account.Id,"Devolución","Devolución",new("CLP",2000),"2026-12-20","income","manual"){CommitmentLink=new("linked",2000,true)};
+d=Apply(new(0,"create-movement"){Transactions=[refund]});
+Check(d.Commitments.Single().DueItems[0].PaidMinor==7000&&d.Products.Single(p=>p.Id==account.Id).AvailableBalance!.Minor==42000,"Refund settles excess without changing paid principal");
+Reject(()=>Apply(new(0,"link-movement"){MovementId=sameDay.Id}),"Cannot orphan refund by unlinking original payment");
+d=Apply(new(0,"link-movement"){MovementId=refund.Id});
+d=Apply(new(0,"link-movement"){MovementId=sameDay.Id});
+Check(d.Commitments.Single().DueItems[0].PaidMinor==0,"Unlink restores pending principal");
+var historicalPlan=installment with{Id="historical-plan",Date="2026-11-20",InstallmentPlan=new(3,1,90000,"2026-12-05"),Amount=new("CLP",-90000)};
+d=Apply(new(0,"create-movement"){Transactions=[historicalPlan]});
+Check(d.Products.Single(p=>p.Id==card.Id).CreditBalances[0].UsedMinor==120001,"Historical installments already included in reported utilization");
+var destination=new Product("destination","Otra cuenta","CL","depositary","manual",true,[]){AvailableBalance=new("CLP",0),BalanceReferenceDate="2026-12-01"};
+d=Apply(new(0,"save-product"){Product=destination});
+var outgoing=historical with{Id="outgoing",Date="2026-12-10",Amount=new("CLP",-5000),Kind="transfer",CounterpartId="incoming"};
+var incoming=outgoing with{Id="incoming",CounterpartId=outgoing.Id,ProductId=destination.Id,Amount=new("CLP",5000)};
+d=Apply(new(0,"create-movement"){Transactions=[outgoing,incoming]});
+Check(d.Products.Single(p=>p.Id==account.Id).AvailableBalance!.Minor==42000&&d.Products.Single(p=>p.Id==destination.Id).AvailableBalance!.Minor==5000,"Transfer applies each leg against its own reference");
+using(var db=new MinoriDb(new DbContextOptionsBuilder<MinoriDb>().UseNpgsql("Host=localhost;Database=synthetic;Username=synthetic;Password=synthetic").Options))
+{
+    Check(db.Database.GetMigrations().Contains("20261219150000_FinancialFlows"),"Financial migration is discoverable");
+    var sql=db.GetService<IMigrator>().GenerateScript("20261219140000_NormalizeFinance","20261219150000_FinancialFlows");
+    Check(sql.Contains("balance_reference_date")&&sql.Contains("fk_transaction_commitment")&&sql.Contains("minori_read_finance_base"),"Financial migration generates relational SQL");
+}
 Console.WriteLine($"{count} financial domain assertions passed.");

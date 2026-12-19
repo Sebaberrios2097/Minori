@@ -9,6 +9,19 @@ const card=(overrides={})=>({id:'card',name:'Tarjeta ficticia',type:'credit-card
 const purchase=(id,date,minor,overrides={})=>({id,date,name:'Compra ficticia',description:'Prueba',destination:'',productId:'card',kind:'expense',source:'manual',amount:{currency:'CLP',minor:-minor},...overrides});
 const data=(products,transactions=[])=>({...emptyFinancialData('test-owner'),products,transactions});
 
+test('cuotas manuales: solo pendientes, reparto exacto y sin duplicar compra ni cierre',()=>{
+  const p=card({billingDay:19,paymentDay:5,lastBillingDate:'2026-12-19',paymentDueDate:'2027-01-05'});
+  const t=purchase('plan','2026-11-01',100,{installmentPlan:{totalCount:3,paidCount:1,financedMinor:101,firstPaymentDate:'2027-01-05'}});
+  const cycles=cardCycleEstimates(data([p],[t]),'2026-12-19');
+  assert.equal(estimatedPaymentsForMonth(cycles,'2027-01','CLP'),0);
+  assert.equal(estimatedPaymentsForMonth(cycles,'2027-02','CLP'),33);
+  assert.equal(estimatedPaymentsForMonth(cycles,'2027-03','CLP'),35);
+  assert.equal(estimatedPaymentsForMonth(cycles,'2027-03','CLP',new Set(['card'])),0);
+  const confirmed=cardCycleEstimates(data([{...p,lastBillingDate:'2027-01-19',paymentDueDate:'2027-02-05'}],[t]),'2027-01-20');
+  assert.equal(estimatedPaymentsForMonth(confirmed,'2027-02','CLP'),0);
+  assert.equal(estimatedPaymentsForMonth(confirmed,'2027-03','CLP'),35);
+});
+
 test('ciclo desde 19 de noviembre hasta 18 de diciembre: proyecta el pago en enero',()=>{
   const transactions=[purchase('before','2026-11-18',999),purchase('start','2026-11-19',1000),purchase('during','2026-12-04',2000),purchase('last','2026-12-18',3000),purchase('after','2026-12-19',999)];
   const cycles=cardCycleEstimates(data([card()],transactions),'2026-12-19');

@@ -25,6 +25,7 @@ erDiagram
     categories o|--o{ categories : padre_hija
     categories o|--o{ transactions : clasifica
     categories o|--o{ commitments : clasifica
+    commitments o|--o{ transactions : abono_o_devolucion
     transactions o|--o| transactions : contraparte
     commitments ||--o{ commitment_due_items : vencimientos
     commitments ||--o| commitment_schedules : programacion
@@ -54,6 +55,7 @@ erDiagram
         integer payment_day
         date last_billing_date
         date payment_due_date
+        date balance_reference_date
     }
     product_balances {
         uuid account_id PK, FK
@@ -121,11 +123,19 @@ erDiagram
         text product_id FK
         text category_id FK
         text counterpart_id FK
+        text commitment_id FK
         date date
         text currency
         bigint minor
         text kind
         text source
+        boolean included_on_reference_date
+        integer installment_count
+        integer installment_paid
+        bigint financed_minor
+        date first_payment_date
+        bigint linked_minor
+        boolean is_refund
     }
     commitments {
         uuid account_id PK, FK
@@ -163,6 +173,8 @@ erDiagram
 El diagrama muestra los atributos principales; el DDL completo está en [`NormalizeFinance.sql`](../api/Minori.Api/Migrations/NormalizeFinance.sql). EF Core administra cuentas, sesiones, el perfil y el historial de migraciones; las tablas financieras y sus funciones se versionan mediante SQL explícito embebido en una migración EF. `__EFMigrationsHistory` es la tabla técnica añadida por EF, no una entidad del dominio.
 
 ## Reglas de almacenamiento
+
+- Migración `20261219150000_FinancialFlows`: `financial_products.balance_reference_date` (`date`); `transactions.included_on_reference_date` (`boolean`), `installment_count`, `installment_paid` (`integer`), `financed_minor` (`bigint`), `first_payment_date` (`date`), `commitment_id` (`text`), `linked_minor` (`bigint`), `is_refund` (`boolean`). La FK `(account_id, commitment_id)` impide cruzar propietarios; los campos opcionales de cada plan/vínculo son coherentes mediante restricciones. Un movimiento vinculado es el registro del abono o devolución; no se duplica el movimiento. Los campos de saldo y vencimientos se actualizan dentro de la transacción existente. Las filas antiguas mantienen los nuevos campos nulos hasta su configuración.
 
 - Todas las tablas financieras poseen FK `account_id` a `financial_profiles`; las referencias entre recursos incluyen el mismo `account_id`. Los IDs ya emitidos por el dominio no se reemplazan. Las FK financieras diferibles permiten editar pares de transferencias y desvincular categorías de manera atómica. El borrado del propietario elimina todos sus registros mediante cascada.
 - Fechas civiles `date`, montos enteros `bigint` en unidades menores, cupos disponibles no negativos, efectivo único por propietario, y claves compuestas para monedas, cierres históricos y vencimientos. Los índices cubren propietario/fecha, producto/fecha y clasificaciones. La posición conserva el orden de las colecciones del contrato.

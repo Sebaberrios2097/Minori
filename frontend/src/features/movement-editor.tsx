@@ -9,6 +9,8 @@ import { categoryChoiceGroups, isAssignableCategory } from '../domain/categories
 import { isCommitmentDate } from '../domain/commitments';
 import { defaultMovementProduct, movementDestinations, movementKindLabel, movementSources, newMovementDraft, type MovementDraft, type MovementKind } from '../domain/movements';
 import type { Category, Transaction } from '../domain/models';
+import { ReferenceField, LinkFields, InstallmentFields } from './financial-flow-fields';
+import { scheduledCycle, scheduledPayment } from '../domain/card-schedule';
 
 
 const normalized = (text:string)=>text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es-CL');
@@ -54,11 +56,16 @@ export function MovementForm({onClose,initialProductId}:{onClose:()=>void;initia
   const sourceId=sources.some(p=>p.id===draft.productId)?draft.productId:defaultMovementProduct(data,kind);
   const destinations=movementDestinations(data,sourceId);
   const destinationId=destinations.some(p=>p.id===draft.toId)?draft.toId:'';
+  const source=data.products.find(p=>p.id===sourceId);
+  const destination=data.products.find(p=>p.id===destinationId);
+  const card=kind==='expense'&&source?.type==='credit-card';
+  const cycle=source&&scheduledCycle(source,draft.date);
+  const firstPayment=draft.firstPaymentDate??(source&&cycle?scheduledPayment(source,cycle.closingDate):undefined)??'';
   const kinds=[{value:'expense',icon:ArrowUpRight},{value:'income',icon:ArrowDownLeft},{value:'transfer',icon:ArrowLeftRight}] as const;
   const autoCategory=isAssignableCategory(data.categories,'transfer-internal','transfer')?'transfer-internal':'';
   const changeKind=(next:MovementKind)=>{
     if(next===kind)return;
-    edit({kind:next,category:next==='transfer'?autoCategory:'',productId:defaultMovementProduct(data,next,sourceId),toId:''});setCategoryOpen(false);setExpanded(null);
+    edit({kind:next,category:next==='transfer'?autoCategory:'',productId:defaultMovementProduct(data,next,sourceId),toId:'',commitmentId:'',refund:false,installmentCount:'1',includedOnReferenceDate:false,destinationIncluded:false});setCategoryOpen(false);setExpanded(null);
   };
   const clear=()=>{setMovementDraft(newMovementDraft(data,initialProductId));setError('');setCategoryOpen(false);setExpanded(null);};
   const submit=async (event:FormEvent,close:CloseDialog)=>{
@@ -68,22 +75,29 @@ export function MovementForm({onClose,initialProductId}:{onClose:()=>void;initia
     if(transfer&&!destinationId){setError('Selecciona una cuenta de destino diferente.');return;}
     if(!isAssignableCategory(data.categories,draft.category||undefined,kind)){setError('Selecciona una subcategoría compatible.');return;}
     const transaction:Transaction={id:crypto.randomUUID(),productId:sourceId,name:draft.name.trim(),description:draft.name.trim(),note:draft.note.trim()||undefined,amount:{minor:(kind==='income'?1:-1)*amount,currency:'CLP'},date:draft.date,kind,categoryId:draft.category||undefined,source:'manual'};
+    transaction.includedOnReferenceDate=draft.includedOnReferenceDate;
+    if(card&&Number(draft.installmentCount)>1)transaction.installmentPlan={totalCount:Number(draft.installmentCount),paidCount:Number(draft.paidCount??0),financedMinor:Number(draft.financed||amount),firstPaymentDate:firstPayment};
+    if(!transfer&&draft.commitmentId)transaction.commitmentLink={commitmentId:draft.commitmentId,minor:Number(draft.linkedAmount||amount),refund:!!draft.refund};
     const transactions=[transaction];
-    if(transfer){const dest=data.products.find(p=>p.id===destinationId);const counterpartId=crypto.randomUUID();transaction.counterpartId=counterpartId;transaction.kind=dest?.type==='credit-card'||dest?.type==='credit-line'?'card-payment':'transfer';transactions.push({...transaction,id:counterpartId,productId:destinationId,amount:{minor:amount,currency:'CLP'},counterpartId:transaction.id});}
+    if(transfer){const dest=data.products.find(p=>p.id===destinationId);const counterpartId=crypto.randomUUID();transaction.counterpartId=counterpartId;transaction.kind=dest?.type==='credit-card'||dest?.type==='credit-line'?'card-payment':'transfer';transactions.push({...transaction,id:counterpartId,productId:destinationId,amount:{minor:amount,currency:'CLP'},counterpartId:transaction.id,includedOnReferenceDate:draft.destinationIncluded});}
     try{await update({kind:'create-movement',transactions});setSubmittedDraft(draft);setMovementDraft(null);close();}catch(err){setError(err instanceof Error?err.message:'No pudimos registrar el movimiento.');}
   };
   return <CenteredMovementDialog onClose={onClose} wide={expanded!==null}>
     {close=><form className="movement-form" onSubmit={e=>submit(e,close)}>
       <div className="movement-form-body">
         <div className="movement-kind-switch" role="group" aria-label="Tipo de movimiento">{kinds.map(({value,icon:Icon})=><button type="button" key={value} className={'kind-'+value} aria-pressed={kind===value} onClick={()=>changeKind(value)}><Icon size={17}/>{movementKindLabel[value]}</button>)}</div>
-        <label className="movement-date-field"><span>Fecha</span><input aria-label="Fecha del movimiento" type="date" required value={draft.date} onChange={e=>edit({date:e.target.value})}/></label>
+        <label className="movement-date-field"><span>Fecha</span><input aria-label="Fecha del movimiento" type="date" required value={draft.date} onChange={e=>edit({date:e.target.value,includedOnReferenceDate:false,destinationIncluded:false,firstPaymentDate:undefined})}/></label>
         <label className="movement-name-field"><span>Nombre del movimiento</span><input required maxLength={90} placeholder="Ej. Supermercado" value={draft.name} onChange={e=>edit({name:e.target.value})}/></label>
       <label className={'movement-amount-field kind-'+kind}><span>Monto</span><span className="movement-amount-input"><span aria-hidden="true">{kind==='income'?'+$':kind==='expense'?'−$':'$'}</span><AmountInput aria-label="Monto en pesos chilenos" currency="CLP" required placeholder="0" value={draft.amount} onValueChange={amount=>edit({amount})}/><small>CLP</small></span></label>
         <div className="movement-category-field"><span className="movement-field-heading">Categoría</span><CategoryPill categories={data.categories} id={draft.category} onClick={()=>{setCategoryOpen(v=>!v);setExpanded(null)}} expanded={categoryOpen}/>
           {categoryOpen&&<CategoryChooser categories={data.categories} usage={kind} value={draft.category} onChange={category=>{edit({category});setCategoryOpen(false);}}/>}
         </div>
-        <ProductCarousel products={sources} value={sourceId} defaultId={defaultMovementProduct(data,'expense')} label={transfer?'Cuenta de origen':'Cuenta o tarjeta'} expanded={expanded==='source'} onExpand={()=>{setExpanded(expanded==='source'?null:'source');setCategoryOpen(false)}} onChange={productId=>{edit({productId,toId:productId===destinationId?'':destinationId});setExpanded(null)}}/>
-        {transfer&&<ProductCarousel products={destinations} value={destinationId} label="Cuenta de destino" expanded={expanded==='destination'} onExpand={()=>setExpanded(expanded==='destination'?null:'destination')} onChange={toId=>{edit({toId});setExpanded(null)}}/>}
+        <ProductCarousel products={sources} value={sourceId} defaultId={defaultMovementProduct(data,'expense')} label={transfer?'Cuenta de origen':'Cuenta o tarjeta'} expanded={expanded==='source'} onExpand={()=>{setExpanded(expanded==='source'?null:'source');setCategoryOpen(false)}} onChange={productId=>{edit({productId,toId:productId===destinationId?'':destinationId,includedOnReferenceDate:false,firstPaymentDate:undefined,installmentCount:'1'});setExpanded(null)}}/>
+        {transfer&&<ProductCarousel products={destinations} value={destinationId} label="Cuenta de destino" expanded={expanded==='destination'} onExpand={()=>setExpanded(expanded==='destination'?null:'destination')} onChange={toId=>{edit({toId,destinationIncluded:false});setExpanded(null)}}/>}
+        <ReferenceField product={source} date={draft.date} included={draft.includedOnReferenceDate} onChange={includedOnReferenceDate=>edit({includedOnReferenceDate})}/>
+        {transfer&&<ReferenceField product={destination} date={draft.date} included={draft.destinationIncluded} onChange={destinationIncluded=>edit({destinationIncluded})}/>}
+        {card&&<InstallmentFields count={draft.installmentCount??'1'} paid={draft.paidCount??'0'} financed={draft.financed??''} first={firstPayment} amount={Number(draft.amount)||0} onChange={edit}/>}
+        {!transfer&&<LinkFields data={data} kind={kind} value={draft.commitmentId??''} amount={draft.linkedAmount??''} refund={!!draft.refund} onChange={edit}/>}
         <label className="movement-note-field"><span>Notas (opcional)</span><textarea rows={2} value={draft.note} placeholder="Añade un detalle" maxLength={200} onChange={e=>edit({note:e.target.value})}/></label>
         {error&&<p className="form-error" role="alert">{error}</p>}
       </div>

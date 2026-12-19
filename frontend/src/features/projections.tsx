@@ -100,12 +100,12 @@ export function Projections(){
         const appearance=productAppearanceProps(c.product.appearance);
         const included=!excluded.has(c.product.id);
         const hasClp=c.amounts.some(a=>a.currency==='CLP');
-        return <article className="projection-cycle" key={c.product.id+':'+(c.cycle?.closingDate??'unknown')}>
+        return <article className="projection-cycle" key={c.product.id+':'+(c.installmentPayment?'cuotas:'+c.payment?.date:c.cycle?.closingDate??'unknown')}>
           <div className="projection-cycle-product">
             <span className={`shortcut-icon credit-card statement-thumb${appearance.className}`} style={appearance.style} aria-hidden="true"><CreditCard size={19}/></span>
             <div><Link to={productPath(c.product.id)}><strong>{name}</strong></Link><small>{c.product.institutionName??'Tarjeta de crédito'}</small></div>
           </div>
-          {c.cycle?<><dl className="projection-cycle-dates">
+          {c.installmentPayment?<><dl className="projection-cycle-dates"><div><dt>Cuotas pendientes</dt><dd>{c.purchaseCount}</dd></div><div><dt>Pago previsto</dt><dd>{fullDate(c.payment!.date)}</dd></div></dl><div className="projection-cycle-amounts"><strong>{clpTotal(c.amounts[0].minor)}</strong><button type="button" className="button secondary" aria-pressed={included} onClick={()=>toggle(c.product.id)}>{included?'Incluida · excluir':'Excluida · incluir'}</button></div></>:c.cycle?<><dl className="projection-cycle-dates">
             <div><dt>Compras del período</dt><dd>{fullDate(c.cycle.start)} – {fullDate(c.cycle.end)}</dd></div>
             <div><dt>{hasCardSchedule(c.product)?'Cierre estimado':'Cierre previsto'}</dt><dd>{fullDate(c.cycle.closingDate)}{c.cycle.closingDate<=today&&<small>Sin confirmar</small>}</dd></div>
             <div><dt>Pago {c.payment?.estimated?'estimado':c.payment?'informado':''}</dt><dd>{c.payment?fullDate(c.payment.date):'Sin fecha · no incluido'}</dd></div>

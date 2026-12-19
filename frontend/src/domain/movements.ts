@@ -7,7 +7,9 @@ import { clpInputDigits } from './money-input.ts';
 export type MovementKind = Exclude<TransactionKind, 'card-payment'>;
 export interface MovementDraft {
   kind: MovementKind; productId: string; toId: string; amount: string; name: string; date: string; category: string; note: string;
+  includedOnReferenceDate?:boolean; destinationIncluded?:boolean; installmentCount?:string; paidCount?:string; financed?:string; firstPaymentDate?:string; commitmentId?:string; linkedAmount?:string; refund?:boolean;
 }
+export function impactsBalance(product:FinancialProduct|undefined,date:string,included?:boolean){return !product?.balanceReferenceDate||date>product.balanceReferenceDate||date===product.balanceReferenceDate&&!included;}
 export const isMovementProduct = (product: FinancialProduct, kind: MovementKind, currency:Currency='CLP') => product.active && isSupportedProduct(product) && ((spendable(product) && product.availableBalance?.currency === currency) || (kind === 'expense' && (product.type === 'credit-card' || product.type === 'credit-line') && product.creditBalances.some(b => b.currency === currency)));
 export const movementSources = (data: FinancialData, kind: MovementKind) => data.products.filter(p => isMovementProduct(p,kind));
 export const movementDestinations = (data: FinancialData, sourceId: string) => data.products.filter(p => p.id !== sourceId && isMovementProduct(p,'expense'));
@@ -46,7 +48,7 @@ export function movementEditContext(data:FinancialData,t:Transaction) {
   const paired=!!(counterpart&&counterpart.id!==t.id&&counterpart.kind===t.kind&&counterpart.amount.currency===t.amount.currency&&Number.isSafeInteger(t.amount.minor)&&t.amount.minor!==0&&counterpart.amount.minor===-t.amount.minor&&counterpart.productId!==t.productId);
   const source=internal&&t.amount.minor>0&&paired?counterpart!:t;
   const destination=paired?(source.id===t.id?counterpart:t):undefined;
-  const financialEditable=t.source==='manual'&&!t.installments&&(!internal?['expense','income'].includes(t.kind):paired&&counterpart?.source==='manual'&&!counterpart.installments);
+  const financialEditable=t.source==='manual'&&!t.installments&&!t.installmentPlan&&(!internal?['expense','income'].includes(t.kind):paired&&counterpart?.source==='manual'&&!counterpart.installments);
   return {internal,source,destination,financialEditable};
 }
 

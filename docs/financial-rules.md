@@ -1,5 +1,11 @@
 # Reglas financieras y alcance
 
+## Incremento de flujos manuales (19-12-2026)
+
+- La fecha de referencia identifica el saldo/cupo observado: movimientos anteriores no modifican ese valor; posteriores sí; los del mismo día impactan salvo que se marquen como incluidos. Se evalúa cada lado de una transferencia por separado. Productos antiguos sin referencia conservan la regla previa hasta conciliar. Conciliar reemplaza el valor observado, incluye los movimientos existentes hasta esa fecha y exige que la referencia cubra los movimientos registrados. Las correcciones aplican la diferencia de efectos anterior/nuevo.
+- Compras manuales en cuotas CLP: un gasto original y plan de 2 a 120 cuotas, monto financiado, primera fecha de pago y cuotas ya pagadas. El cupo se ajusta por el financiado una sola vez, salvo compra histórica. Para crear con cuotas ya pagadas la compra debe estar incluida en el saldo observado. Distribución mensual, días ajustados a meses cortos y residuo en última cuota. Proyección incluye las pendientes de este mes y siguientes, omitiendo cierres confirmados; estos se consultan en Facturación. El conteo pagado es manual y no genera otro pago bancario.
+- Cada gasto/ingreso CLP puede vincular a un compromiso propio un importe positivo hasta el monto del movimiento. Abonos netos asignados a obligaciones en orden programado; exceso conservado como historial de vínculos. Devoluciones con dirección inversa limitadas al excedente acumulado a esa fecha. Se recalculan vencimientos al editar o desvincular, rechazando correcciones que dejen devoluciones sin exceso. Desvincular no altera el saldo ni elimina el movimiento. Transferencias propias no admiten vínculo. Abonos reales reducen la proyección; simulaciones no escriben datos.
+
 > **Estado vigente (18-12-2026):** la aplicación utiliza API y PostgreSQL para todas las cuentas y finanzas; frontend y API se sirven desde una imagen Docker. El Blueprint de Render y los documentos legales 1.0 describen la configuración actual. Las secciones de fases previas conservadas abajo son históricas y no describen funcionalidades vigentes cuando discrepan de [despliegue y operación](deployment.md). No hay analítica ni beneficios publicados; la persistencia local financiera está fuera del producto.
 
 

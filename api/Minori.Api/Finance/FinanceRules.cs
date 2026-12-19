@@ -84,7 +84,7 @@ public static partial class FinanceRules
     {
         var next=cmd.Kind switch
         {
-            "save-product" => SaveProduct(data,Need(cmd.Product)),
+            "save-product" => SaveProduct(data,Need(cmd.Product),cmd.Reconcile),
             "default-product" => SetDefault(data,cmd.ProductId),
             "save-category" => SaveCategory(data,Need(cmd.Category)),
             "delete-category" => DeleteCategory(data,cmd.CategoryId),
@@ -92,10 +92,14 @@ public static partial class FinanceRules
             "create-movement" => CreateMovement(data,Need(cmd.Transactions)),
             "edit-movement" => EditMovement(data,cmd.MovementId,Need(cmd.Edit)),
             "create-commitment" => CreateCommitment(data,Need(cmd.Commitment)),
+            "link-movement" => LinkMovement(data,cmd.MovementId,cmd.Link),
+            "update-installments" => UpdateInstallments(data,cmd.MovementId,Need(cmd.InstallmentPlan)),
+            "reference-inclusion" => SetReferenceInclusion(data,cmd.MovementId,cmd.IncludedOnReferenceDate==true),
             "record-statement" => RecordStatement(data,cmd.ProductId,Need(cmd.Statement),cmd.EditingDate),
             "reset" => Empty(owner),
             _ => throw new FinanceException("Operación financiera desconocida.")
         };
+        next=RecalculateCommitments(next);
         Validate(next,owner);
         return next;
     }
