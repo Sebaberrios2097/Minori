@@ -7,7 +7,8 @@ import type { CloseDialog } from '../components/modal-dialog';
 import { CategoryIcon } from '../components/category-icons';
 import { categoryChoiceGroups, isAssignableCategory } from '../domain/categories';
 import { isCommitmentDate } from '../domain/commitments';
-import { defaultMovementProduct, movementDestinations, movementKindLabel, movementSources, newMovementDraft, type MovementDraft, type MovementKind } from '../domain/movements';
+import { defaultMovementProduct, movementDestinations, movementKindLabel, movementSources, newMovementDraft, suggestedOverdraftTransfer, type MovementDraft, type MovementKind } from '../domain/movements';
+import { clp } from '../domain/finance';
 import type { Category, Transaction } from '../domain/models';
 import { ReferenceField, LinkFields, InstallmentFields } from './financial-flow-fields';
 import { scheduledCycle, scheduledPayment } from '../domain/card-schedule';
@@ -58,6 +59,7 @@ export function MovementForm({onClose,initialProductId}:{onClose:()=>void;initia
   const destinationId=destinations.some(p=>p.id===draft.toId)?draft.toId:'';
   const source=data.products.find(p=>p.id===sourceId);
   const destination=data.products.find(p=>p.id===destinationId);
+  const overdraft=transfer?suggestedOverdraftTransfer(data,sourceId):undefined;
   const card=kind==='expense'&&source?.type==='credit-card';
   const cycle=source&&scheduledCycle(source,draft.date);
   const firstPayment=draft.firstPaymentDate??(source&&cycle?scheduledPayment(source,cycle.closingDate):undefined)??'';
@@ -92,9 +94,11 @@ export function MovementForm({onClose,initialProductId}:{onClose:()=>void;initia
         <div className="movement-category-field"><span className="movement-field-heading">Categoría</span><CategoryPill categories={data.categories} id={draft.category} onClick={()=>{setCategoryOpen(v=>!v);setExpanded(null)}} expanded={categoryOpen}/>
           {categoryOpen&&<CategoryChooser categories={data.categories} usage={kind} value={draft.category} onChange={category=>{edit({category});setCategoryOpen(false);}}/>}
         </div>
-        <ProductCarousel products={sources} value={sourceId} defaultId={defaultMovementProduct(data,'expense')} label={transfer?'Cuenta de origen':'Cuenta o tarjeta'} expanded={expanded==='source'} onExpand={()=>{setExpanded(expanded==='source'?null:'source');setCategoryOpen(false)}} onChange={productId=>{edit({productId,toId:productId===destinationId?'':destinationId,includedOnReferenceDate:false,firstPaymentDate:undefined,installmentCount:'1'});setExpanded(null)}}/>
+        <ProductCarousel products={sources} value={sourceId} defaultId={defaultMovementProduct(data,'expense')} label={transfer?'Producto de origen':'Cuenta o tarjeta'} expanded={expanded==='source'} onExpand={()=>{setExpanded(expanded==='source'?null:'source');setCategoryOpen(false)}} onChange={productId=>{edit({productId,toId:productId===destinationId?'':destinationId,includedOnReferenceDate:false,firstPaymentDate:undefined,installmentCount:'1'});setExpanded(null)}}/>
         {kind==='expense'&&source?.cardBlocked&&<p className="form-help" role="status">Tarjeta marcada como bloqueada. Registra solo movimientos que efectivamente ocurrieron.</p>}
-        {transfer&&<ProductCarousel products={destinations} value={destinationId} label="Cuenta de destino" expanded={expanded==='destination'} onExpand={()=>setExpanded(expanded==='destination'?null:'destination')} onChange={toId=>{edit({toId,destinationIncluded:false});setExpanded(null)}}/>}
+        {transfer&&<ProductCarousel products={destinations} value={destinationId} label="Producto de destino" expanded={expanded==='destination'} onExpand={()=>setExpanded(expanded==='destination'?null:'destination')} onChange={toId=>{edit({toId,destinationIncluded:false});setExpanded(null)}}/>}
+        {transfer&&source?.type==='credit-line'&&<p className="form-help">El traspaso aumenta el cupo utilizado de la línea y afecta el saldo o deuda del destino. No se registra como un gasto nuevo.</p>}
+        {overdraft&&<button type="button" className="button secondary" onClick={()=>{edit({toId:overdraft.destinationId,amount:String(overdraft.amount),name:draft.name.trim()||'Regularización de sobregiro',destinationIncluded:false});setExpanded(null);}}>Regularizar sobregiro · {clp(overdraft.amount)}</button>}
         <ReferenceField product={source} date={draft.date} included={draft.includedOnReferenceDate} onChange={includedOnReferenceDate=>edit({includedOnReferenceDate})}/>
         {transfer&&<ReferenceField product={destination} date={draft.date} included={draft.destinationIncluded} onChange={destinationIncluded=>edit({destinationIncluded})}/>}
         {card&&<InstallmentFields count={draft.installmentCount??'1'} paid={draft.paidCount??'0'} financed={draft.financed??''} first={firstPayment} amount={Number(draft.amount)||0} onChange={edit}/>}

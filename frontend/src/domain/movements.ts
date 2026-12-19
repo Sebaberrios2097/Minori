@@ -10,9 +10,16 @@ export interface MovementDraft {
   includedOnReferenceDate?:boolean; destinationIncluded?:boolean; installmentCount?:string; paidCount?:string; financed?:string; firstPaymentDate?:string; commitmentId?:string; linkedAmount?:string; refund?:boolean;
 }
 export function impactsBalance(product:FinancialProduct|undefined,date:string,included?:boolean){return !product?.balanceReferenceDate||date>product.balanceReferenceDate||date===product.balanceReferenceDate&&!included;}
-export const isMovementProduct = (product: FinancialProduct, kind: MovementKind, currency:Currency='CLP') => product.active && isSupportedProduct(product) && ((spendable(product) && product.availableBalance?.currency === currency) || (kind === 'expense' && (product.type === 'credit-card' || product.type === 'credit-line') && product.creditBalances.some(b => b.currency === currency)));
+export const isMovementProduct = (product: FinancialProduct, kind: MovementKind, currency:Currency='CLP') => product.active && isSupportedProduct(product) && ((spendable(product) && product.availableBalance?.currency === currency) || ((kind === 'expense' && product.type === 'credit-card' || (kind === 'expense' || kind === 'transfer') && product.type === 'credit-line') && product.creditBalances.some(b => b.currency === currency)));
 export const movementSources = (data: FinancialData, kind: MovementKind) => data.products.filter(p => isMovementProduct(p,kind));
 export const movementDestinations = (data: FinancialData, sourceId: string) => data.products.filter(p => p.id !== sourceId && isMovementProduct(p,'expense'));
+// Suggest only a linked overdraft, up to the reported remaining credit in the line.
+export function suggestedOverdraftTransfer(data:FinancialData, sourceId:string) {
+  const line=data.products.find(p=>p.id===sourceId&&p.type==='credit-line'&&isMovementProduct(p,'transfer'));
+  const account=data.products.find(p=>p.id===line?.linkedDepositAccountId&&p.type==='depositary'&&isMovementProduct(p,'income'));
+  const amount=Math.min(Math.max(0,-(account?.availableBalance?.minor??0)),line?.creditBalances.find(b=>b.currency==='CLP')?.availableMinor??0);
+  return account&&amount>0?{destinationId:account.id,amount}:undefined;
+}
 export function defaultMovementProduct(data: FinancialData, kind: MovementKind, initialId?: string) {
   const eligible = movementSources(data,kind);
   return eligible.find(p => p.id === initialId)?.id ?? eligible.find(p => p.id === data.defaultMovementProductId)?.id ?? eligible.find(p => p.type === 'cash')?.id ?? eligible[0]?.id ?? '';
@@ -32,7 +39,7 @@ export function groupMovementsByDate(transactions: Transaction[]) {
   }
   return Array.from(groups, ([date,records])=>({date,records}));
 }
-export const movementKindLabel: Record<TransactionKind,string> = {expense:'Gasto',income:'Ingreso',transfer:'Transferencia', 'card-payment':'Pago de tarjeta'};
+export const movementKindLabel: Record<TransactionKind,string> = {expense:'Gasto',income:'Ingreso',transfer:'Transferencia', 'card-payment':'Pago de crédito'};
 
 export interface MovementEdit {
   name: string;

@@ -32,7 +32,7 @@ public static partial class FinanceRules
     static bool Credit(Product p) => p.Type is "credit-card" or "credit-line";
     static bool Liquid(Product p) => p.Type is "cash" or "depositary";
     static bool Eligible(Product p, string kind, string currency) => p.Active &&
-        (Liquid(p) && p.AvailableBalance?.Currency == currency || kind == "expense" && Credit(p) && p.CreditBalances.Any(b=>b.Currency==currency));
+        (Liquid(p) && p.AvailableBalance?.Currency == currency || (kind == "expense" && Credit(p) || kind == "transfer" && p.Type == "credit-line") && p.CreditBalances.Any(b=>b.Currency==currency));
     static bool Same<T>(T a,T b) => JsonSerializer.Serialize(a,Json)==JsonSerializer.Serialize(b,Json);
     static Product FindProduct(FinancialData d,string? id) => d.Products.SingleOrDefault(p=>p.Id==id) ?? throw new FinanceException("Producto no disponible.");
     static bool Allows(string uses,string kind) => uses=="all" || uses==kind || uses=="both" && (kind is "expense" or "income") ||

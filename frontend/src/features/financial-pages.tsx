@@ -2,16 +2,18 @@ import { useState, useRef, useEffect, type ReactNode } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { ArrowDownLeft, CalendarDays, Plus, ChevronLeft, ChevronRight, Pencil, Trash2 } from 'lucide-react';
 import { useData } from '../app/providers';
-import { clp, commitmentMonthItems, currentMonth, formatMoney, financialProductSections, monthLabel, moneyDate, pendingCommitmentAmount, productPath, summarizeMonth, undatedCommitmentItems } from '../domain/finance';
+import { clp, currentMonth, formatMoney, financialProductSections, monthLabel, moneyDate, pendingCommitmentAmount, productPath, summarizeMonth } from '../domain/finance';
 import { Empty, SideDrawer, MonthPicker, SectionTitle } from '../components/ui';
 import { AccountForm, CommitmentForm } from './forms';
 import { ManagedProductCard } from './managed-product-card';
-import { frequencyLabel, commitmentItemsThrough, futureCommitmentItems, commitmentMonthEnd } from '../domain/commitments';
-import type { Commitment, DueItem, ProductType } from '../domain/models';
+import { frequencyLabel, commitmentItemsThrough, futureCommitmentItems } from '../domain/commitments';
+import type { Category, Commitment, DueItem, ProductType } from '../domain/models';
 import { MovementForm } from './movement-editor';
 import { newMovementDraft, defaultMovementProduct } from '../domain/movements';
 import { AmountInput } from '../components/amount-input';
 import { carouselEdges } from '../domain/carousel';
+import { categoryColor, categoryForeground, CategoryIcon } from '../components/category-icons';
+import { ALL_COMMITMENTS, UNCATEGORIZED_COMMITMENTS, commitmentListRows, filterCommitmentRows, groupCommitmentRows, type CommitmentListRow, type CommitmentStatusFilter } from '../domain/commitment-list';
 
 
 export function Accounts() {
@@ -64,20 +66,31 @@ function ProductStrip({title,subtitle,children}:{title:string;subtitle:string;ch
   </div>;
 }
 export { Movements } from './movements';
-function CommitmentCard({ commitment: c, items, undated = false, excess = false, period = 'month', onClick }: { commitment: Commitment; items: DueItem[]; undated?: boolean; excess?:boolean; period?:'month'|'future'|'previous'; onClick: () => void }) {
-  const total = items.reduce((s,i) => s + i.amountMinor, 0);
-  const pending = pendingCommitmentAmount(items);
-  const paid = total - pending;
-  const next=items.filter(i=>i.date&&i.paidMinor<i.amountMinor).sort((a,b)=>a.date!.localeCompare(b.date!))[0]?.date;
-  const nextLabel=next?new Intl.DateTimeFormat('es-CL',{dateStyle:'medium',timeZone:'UTC'}).format(new Date(next+'T00:00:00Z')):'';
-  const money = (minor: number) => formatMoney({ minor, currency: c.currency });
+function CommitmentCard({row,onClick}:{row:CommitmentListRow;onClick:()=>void}){
+  const {commitment:c,pending,total,paid,next,nextFuture,excess,activeSubscription}=row;
+  const money=(minor:number)=>formatMoney({minor,currency:c.currency});
+  const formatDate=(value:string)=>new Intl.DateTimeFormat('es-CL',{dateStyle:'medium',timeZone:'UTC'}).format(new Date(value+'T00:00:00Z'));
+  const nextLabel=next?.date?formatDate(next.date):'';
+  const undated=c.dueItems.some(i=>i.date===null);
+  const futureOnly=activeSubscription&&pending===0&&!!next;
+  const status=excess>0?'Excedente':futureOnly?'Al día':pending===0?'Saldado':paid>0?'Parcial':'Pendiente';
   return <button type="button" className="panel commitment-card" onClick={onClick}>
-    <div className="commitment-card-heading"><span className={'badge '+(c.direction === 'receivable' ? 'badge-income' : '')}>{c.direction === 'payable' ? 'Por pagar' : 'Por cobrar'}</span><span className="commitment-state">{excess?'Excedente':pending === 0 ? 'Saldado' : paid > 0 ? 'Parcial' : 'Pendiente'}</span></div>
-    <h3>{c.name}</h3><span className="muted-text">{undated ? 'Saldo pendiente · Sin fecha límite' : (period==='future'?'Próximo vencimiento: '+nextLabel:period==='previous'?'Pendiente desde '+nextLabel:'Pendiente del mes') + (c.schedule ? ' · ' + frequencyLabel(c.schedule.frequency) + (items.length > 1 ? ' · ' + items.length + ' vencimientos' : '') : '')}</span>
-    <strong>{money(pending)}</strong>
-    <div className="bar-track"><div className="bar-fill" style={{ width: (total ? paid/total*100 : 0)+'%', background:'var(--brand)' }}/></div>
-    <div className="commitment-card-bottom"><span>{money(paid)} abonado</span><span>{money(total)} {undated?'total':'previsto'}</span></div>
+    <div className="commitment-card-heading"><span className={'badge '+(c.direction==='receivable'?'badge-income':'')}>{c.direction==='payable'?'Por pagar':'Por cobrar'}</span><span className="commitment-state">{status}</span></div>
+    <h3>{c.name}</h3><span className="muted-text">{undated?'Sin fecha límite':nextLabel?(next!.date!<moneyDate()?'Pendiente desde: ':'Próximo vencimiento: ')+nextLabel:'Sin vencimientos pendientes'}{c.schedule?' · '+frequencyLabel(c.schedule.frequency):''}</span>
+    {nextFuture?.date&&nextFuture.date!==next?.date&&<span className="muted-text">Próximo vencimiento: {formatDate(nextFuture.date)}</span>}
+    <span className="commitment-card-amount-label">{excess>0?'Excedente por devolver':futureOnly?'Próximo pago':activeSubscription?'Saldo generado pendiente':'Saldo pendiente total'}</span>
+    <strong>{money(excess>0?excess:futureOnly?next!.amountMinor:pending)}</strong>
+    {!(futureOnly&&total===0)&&<><div className="bar-track"><div className="bar-fill" style={{width:(total?Math.min(100,paid/total*100):0)+'%',background:'var(--brand)'}}/></div>
+      <div className="commitment-card-bottom"><span>{money(paid)} abonado</span><span>{money(total)} {activeSubscription?'generado':'total'}</span></div></>}
   </button>;
+}
+function CommitmentCategoryBar({category,sub=false}:{category?:Category;sub?:boolean}){
+  const name=category?.name??(sub?'Sin subcategoría':'Sin categoría');
+  const style=category?{backgroundColor:categoryColor(category.color),color:categoryForeground(categoryColor(category.color))}:undefined;
+  const Heading=sub?'h3':'h2';
+  return <Heading className={'commitment-category-bar'+(sub?' is-subcategory':'')} style={style}>
+    {category&&<CategoryIcon {...category} size={sub?25:30}/>}<span>{name}</span>
+  </Heading>;
 }
 
 /** Each obligation is a dated (or undated) balance, not a completed payment. */
@@ -151,39 +164,42 @@ export function Commitments() {
   const { data,setMovementDraft } = useData();
   const [month, setMonth] = useState(currentMonth);
   const [direction, setDirection] = useState<'all' | 'payable' | 'receivable'>('all');
+  const [categoryFilter,setCategoryFilter]=useState(ALL_COMMITMENTS);
+  const [subcategoryFilter,setSubcategoryFilter]=useState(ALL_COMMITMENTS);
+  const [statusFilter,setStatusFilter]=useState<CommitmentStatusFilter>('all');
   const [selected, setSelected] = useState('');
   const [adding, setAdding] = useState(false);
   const [editing,setEditing]=useState<string>();
   const [addingMovement,setAddingMovement]=useState(false);
-  const summary = summarizeMonth(data, month);
-  const commitment = data.commitments.find(c => c.id === selected);
-  const records = data.commitments.filter(c => direction === 'all' || c.direction === direction);
-  const dated = records.map(c => ({ c, items: commitmentMonthItems(c,month) })).filter(r => r.items.length);
-  const periodEnd=commitmentMonthEnd(month);
-  const future=records.map(c=>({c,items:futureCommitmentItems(c,periodEnd)})).filter(r=>r.items.length).sort((a,b)=>a.items[0].date!.localeCompare(b.items[0].date!));
-  const previous=records.map(c=>({c,items:commitmentItemsThrough(c,month+'-01').filter(i=>i.date!==null&&i.date<month+'-01'&&i.paidMinor<i.amountMinor)})).filter(r=>r.items.length);
-  const undated = records.map(c => ({ c, items: undatedCommitmentItems(c.dueItems) })).filter(r => r.items.length);
-  const grouped=(rows:{c:Commitment;items:DueItem[]}[],undated=false,excess=false,period:'month'|'future'|'previous'='month')=>{
-    const groups=new Map<string,{name:string;rows:typeof rows}>();
-    for(const row of rows){const category=data.categories.find(c=>c.id===row.c.categoryId);const root=category&&data.categories.find(c=>c.id===category.parentId);const key=root?.id??category?.id??'uncategorized';const group=groups.get(key)??{name:root?.name??category?.name??'Sin categoría',rows:[]};group.rows.push(row);groups.set(key,group);}
-    return [...groups.entries()].sort((a,b)=>a[1].name.localeCompare(b[1].name)).map(([id,group])=><div className="commitment-category-group" key={id}><h3>{group.name}</h3><div className="commitments-grid">{group.rows.map(({c,items})=><CommitmentCard key={c.id} commitment={c} items={items} undated={undated} excess={excess} period={period} onClick={()=>setSelected(c.id)}/>)}</div></div>);
-  };
-  const excessRecords=records.filter(c=>data.transactions.filter(t=>t.commitmentLink?.commitmentId===c.id).reduce((s,t)=>s+(t.commitmentLink!.refund?-1:1)*t.commitmentLink!.minor,0)>commitmentItemsThrough(c,moneyDate()).reduce((s,i)=>s+i.amountMinor,0));
+  const commitment = data.commitments.find(c=>c.id===selected);
+  const allRows=commitmentListRows(data.commitments,data.categories,data.transactions,moneyDate());
+  const allGroups=groupCommitmentRows(allRows);
+  const availableCategories=allGroups.filter(g=>g.category).map(g=>g.category!);
+  const effectiveCategory=categoryFilter===ALL_COMMITMENTS||categoryFilter===UNCATEGORIZED_COMMITMENTS||availableCategories.some(c=>c.id===categoryFilter)?categoryFilter:ALL_COMMITMENTS;
+  const subGroups=allGroups.filter(g=>g.category&&(effectiveCategory===ALL_COMMITMENTS||g.category.id===effectiveCategory));
+  const effectiveSubcategory=subGroups.some(g=>g.subgroups.some(s=>s.subcategory?.id===subcategoryFilter))?subcategoryFilter:ALL_COMMITMENTS;
+  const rows=filterCommitmentRows(allRows,{direction,category:effectiveCategory,subcategory:effectiveSubcategory,status:statusFilter});
+  const groups=groupCommitmentRows(rows);
+  const summary=summarizeMonth({...data,commitments:rows.map(r=>r.commitment)},month);
   return <>
     <div className="page-heading"><div><h1>Compromisos<span className="accent-dot">.</span></h1><p>Conoce cuánto queda por pagar y cuánto queda por cobrar.</p></div><div className="heading-actions"><MonthPicker month={month} onChange={setMonth}/><button className="button primary" onClick={() => setAdding(true)}><Plus size={19}/> Nuevo compromiso</button></div></div>
-    <div className="two-summary"><div className="panel small-summary"><CalendarDays size={20}/><span>Por pagar este mes</span><strong>{clp(summary.payable)}</strong></div><div className="panel small-summary"><ArrowDownLeft className="income-text"/><span>Por cobrar este mes</span><strong className="income-text">{clp(summary.receivable)}</strong></div></div>
-    <div className="segmented filter-segment">{(['all','payable','receivable'] as const).map(v => <button key={v} className={direction === v ? 'selected' : ''} aria-pressed={direction===v} onClick={() => setDirection(v)}>{v === 'all' ? 'Todos' : v === 'payable' ? 'Por pagar' : 'Por cobrar'}</button>)}</div>
-    <section className="commitment-period"><SectionTitle title="Vencimientos del mes" subtitle={monthLabel(month)}/>
-      {grouped(dated)}{!dated.length && <div className="panel"><Empty title="No hay vencimientos este mes"/></div>}
-    </section>
-    {future.length>0&&<section className="commitment-period"><SectionTitle title="Próximos compromisos" subtitle="Vencimientos posteriores al mes seleccionado. En suscripciones se muestra el siguiente pago."/>{grouped(future,false,false,'future')}</section>}
-    {previous.length>0&&<section className="commitment-period"><SectionTitle title="Pendientes de meses anteriores" subtitle="Vencimientos no saldados anteriores al mes seleccionado."/>{grouped(previous,false,false,'previous')}</section>}
-    {undated.length>0 && <section className="commitment-period"><SectionTitle title="Sin fecha límite" subtitle="Saldos independientes del mes seleccionado, excluidos de las proyecciones."/>
-      {grouped(undated,true)}
-    </section>}
+    <div className="two-summary"><div className="panel small-summary"><CalendarDays size={20}/><span>Por pagar · {monthLabel(month)}</span><strong>{clp(summary.payable)}</strong></div><div className="panel small-summary"><ArrowDownLeft className="income-text"/><span>Por cobrar · {monthLabel(month)}</span><strong className="income-text">{clp(summary.receivable)}</strong></div></div>
+    <div className="panel commitment-filters">
+      <div className="segmented filter-segment" role="group" aria-label="Tipo de compromiso">{(['all','payable','receivable'] as const).map(v=><button key={v} className={direction===v?'selected':''} aria-pressed={direction===v} onClick={()=>setDirection(v)}>{v==='all'?'Todos':v==='payable'?'Por pagar':'Por cobrar'}</button>)}</div>
+      <label>Categoría<select value={effectiveCategory} onChange={e=>{setCategoryFilter(e.target.value);setSubcategoryFilter(ALL_COMMITMENTS);}}><option value={ALL_COMMITMENTS}>Todas las categorías</option>{availableCategories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}{allGroups.some(g=>!g.category)&&<option value={UNCATEGORIZED_COMMITMENTS}>Sin categoría</option>}</select></label>
+      <label>Subcategoría<select value={effectiveSubcategory} disabled={effectiveCategory===UNCATEGORIZED_COMMITMENTS} onChange={e=>setSubcategoryFilter(e.target.value)}><option value={ALL_COMMITMENTS}>Todas las subcategorías</option>{subGroups.map(g=><optgroup key={g.category!.id} label={g.category!.name}>{g.subgroups.filter(s=>s.subcategory).map(s=><option key={s.subcategory!.id} value={s.subcategory!.id}>{s.subcategory!.name}</option>)}</optgroup>)}</select></label>
+      <label>Estado<select value={statusFilter} onChange={e=>setStatusFilter(e.target.value as CommitmentStatusFilter)}><option value="all">Todos</option><option value="pending">Pendientes o próximos</option><option value="settled">Saldados</option><option value="excess">Con excedente</option></select></label>
+      <button type="button" className="button secondary" onClick={()=>{setDirection('all');setCategoryFilter(ALL_COMMITMENTS);setSubcategoryFilter(ALL_COMMITMENTS);setStatusFilter('all');}}>Limpiar filtros</button>
+    </div>
+    {groups.length?groups.map(g=><section className="commitment-category-section" key={g.category?.id??UNCATEGORIZED_COMMITMENTS}>
+      <CommitmentCategoryBar category={g.category}/>
+      {g.subgroups.map(s=><div className="commitment-subcategory-section" key={s.subcategory?.id??UNCATEGORIZED_COMMITMENTS}>
+        {g.category&&<CommitmentCategoryBar category={s.subcategory} sub/>}
+        <div className="commitments-grid">{s.rows.map(row=><CommitmentCard key={row.commitment.id} row={row} onClick={()=>setSelected(row.commitment.id)}/>)}</div>
+      </div>)}
+    </section>):<div className="panel"><Empty title="No hay compromisos para estos filtros"/></div>}
     {adding && <CommitmentForm onClose={() => setAdding(false)}/>}
     {editing&&data.commitments.some(c=>c.id===editing)&&<CommitmentForm key={editing} commitment={data.commitments.find(c=>c.id===editing)} onClose={()=>setEditing(undefined)}/>}
-    {excessRecords.length>0&&<section className="commitment-period"><SectionTitle title="Excedentes por devolver"/>{grouped(excessRecords.map(c=>({c,items:c.dueItems})),false,true)}</section>}
     {commitment && <SideDrawer title={commitment.name} onClose={() => setSelected('')}>
       <CommitmentDetail key={commitment.id} commitment={commitment} onEdit={()=>{setEditing(commitment.id);setSelected('');}} onDeleted={()=>setSelected('')} onNewMovement={refund=>{const kind=((commitment.direction==='payable')!==refund)?'expense':'income';setMovementDraft({...newMovementDraft(data),kind,productId:defaultMovementProduct(data,kind),name:commitment.name,commitmentId:commitment.id,refund});setSelected('');setAddingMovement(true);}}/>
     </SideDrawer>}

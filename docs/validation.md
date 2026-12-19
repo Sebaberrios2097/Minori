@@ -92,3 +92,7 @@ Resultado final: 63/63 pruebas automatizadas correctas, npm run typecheck correc
 - Estados de tarjeta: validar persistencia de bloqueo y estado manual, reversión, rechazo de estados inválidos o productos incompatibles, vencimiento inclusivo, pagos parciales y mínimo cubierto, ausencia de fechas/mínimo, exclusión de movimientos de otra moneda/producto y fecha civil de Santiago. Revisar migración y presentación visual.
 
 - Compromisos: edición de monto, fecha y datos generales conservando abonos; rechazo de dirección incompatible, continuidad de suscripción devengada/finalizada, eliminación con desvinculación y saldo bancario intacto, consulta de un vencimiento de enero desde diciembre sin alterar totales y siguiente pago de suscripción sin término.
+
+- Listado de compromisos: comprobar agrupación única por categoría/subcategoría, color de barras, filtros combinables, compromisos sin categoría, fechas futuras, saldos y excedentes sin duplicación, y próxima ocurrencia de suscripciones al día.
+
+- Transferencias desde líneas: comprobar origen elegible, regularización parcial y total sin duplicar gasto, rectificación de ambos lados, abono a la línea, pago de tarjeta desde la línea, rechazo por exceso de cupo y tarjeta como origen; verificar que la disponibilidad combinada no se reduzca nuevamente al conciliar.

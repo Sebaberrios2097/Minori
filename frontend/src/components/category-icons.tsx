@@ -18,7 +18,7 @@ const legacyIcons: Record<string,string> = { home:'house', food:'utensils', tran
 const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 export const categoryColor = (value: string) => isCategoryColor(value) ? value : '#5720B3';
 export function categoryIconKey(icon?: string, id?: string) { return catalog.find(item => item.key === (icon ?? legacyIcons[id ?? '']))?.key ?? 'tag'; }
-function foreground(hex: string) {
+export function categoryForeground(hex: string) {
   const values = [1,3,5].map(i => parseInt(hex.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
   return .2126*values[0]+.7152*values[1]+.0722*values[2] > .179 ? '#000000' : '#FFFFFF';
 }
@@ -26,7 +26,7 @@ export function CategoryIcon({ icon, id, color, size = 32 }: { icon?: string; id
   const selected = catalog.find(item => item.key === categoryIconKey(icon,id))!;
   const Icon = selected.icon;
   const background = categoryColor(color);
-  return <span aria-hidden="true" className="category-icon" style={{width:size,height:size,backgroundColor:background,color:foreground(background)}}><Icon size={Math.round(size*.52)} strokeWidth={2}/></span>;
+  return <span aria-hidden="true" className="category-icon" style={{width:size,height:size,backgroundColor:background,color:categoryForeground(background)}}><Icon size={Math.round(size*.52)} strokeWidth={2}/></span>;
 }
 
 export function CategoryIconPicker({ value, color, onChange }: { value: string; color: string; onChange: (key: string) => void }) {

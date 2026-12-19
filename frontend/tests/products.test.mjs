@@ -141,7 +141,9 @@ test('repositorio persiste vínculo, tarjeta, diseño y estrella de una cuenta s
   const invalid={...reopened,products:reopened.products.map(p=>p.id==='line'?{...p,linkedDepositAccountId:'missing'}:p)};
   assert.throws(()=>repo.save(owner,invalid,reopened),/depósito activa/);
   assert.deepEqual(repo.load(owner),reopened);
-  assert.equal(movementSources(reopened,'transfer').some(p=>p.id==='line'),false);
+  assert.equal(movementSources(reopened,'transfer').some(p=>p.id==='line'),true);
+  assert.equal(movementSources(reopened,'income').some(p=>p.id==='line'),false);
+  assert.equal(movementSources(reopened,'transfer').some(p=>p.id==='card'),false);
 });
 test('los diseños personalizados calculan texto de alto contraste y descartan color inválido',()=>{
   const l=(hex)=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4).reduce((s,c,i)=>s+c*[.2126,.7152,.0722][i],0);
