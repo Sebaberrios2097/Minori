@@ -51,6 +51,8 @@ export const summarizeMonth = (data: FinancialData, month: string) => {
   const sumDirection = (direction: 'payable' | 'receivable') => data.commitments.filter(c => c.direction === direction && c.currency === 'CLP').flatMap(c => commitmentMonthItems(c, month)).reduce((sum, i) => sum + Math.max(0, i.amountMinor - i.paidMinor), 0);
   return { transactions, expenses, income, spent: expenses.reduce((s, t) => s - t.amount.minor, 0), earned: income.reduce((s, t) => s + t.amount.minor, 0), payable: sumDirection('payable'), receivable: sumDirection('receivable') };
 };
+/** Latest recorded movements, without reordering the aggregate. */
+export const latestMovements = (transactions:readonly Transaction[],limit=3) => [...transactions].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,limit);
 export const productLabel: Record<FinancialProduct['type'], string> = { depositary: 'Cuenta bancaria', 'credit-card': 'Tarjeta de crédito', 'credit-line': 'Línea de crédito', cash: 'Efectivo', investment: 'Inversión', 'time-deposit': 'Depósito a plazo', other: 'Otro producto' };
 
 export const isSupportedProduct = (p: FinancialProduct) => p.type !== 'investment' && p.type !== 'time-deposit';

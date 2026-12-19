@@ -110,3 +110,5 @@ La primera entrega usa CSS modular por disponibilidad local de dependencias. Tai
 - El formulario de tarjeta incluye estado de pago y bloqueo manual; en los productos, detalle y último estado de facturación mostrar etiquetas con texto e iconos (bloqueada, en mora informada, posible mora, verificar mínimo o al día informado), independientes del diseño de la tarjeta y de sus cupos. La vista de detalle explica los límites de la estimación.
 
 - Los controles de carrusel de Cuentas se ubican junto al título del grupo, sin superponerse con tarjetas. La flecha de retroceso se oculta al inicio y al regresar a él; la de avance se muestra únicamente si queda contenido a la derecha.
+
+- En Inicio, al lado del saldo disponible, ingresos y gastos se presentan en dos filas con un separador horizontal. Cada fila contiene el total y número de movimientos del mes seleccionado a la izquierda y hasta tres movimientos recientes del mismo tipo y moneda a la derecha, ordenados por fecha descendente. En pantallas estrechas el panel pasa debajo del saldo y sus columnas pueden apilarse.
