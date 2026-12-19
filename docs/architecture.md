@@ -113,3 +113,7 @@ El comando `save-product` acepta `linkedLine` opcional únicamente junto al prod
 ### Estados de tarjeta
 
 `Product.cardBlocked` y `Product.cardDelinquency` son opcionales, exclusivos de tarjetas de crédito. `save-product` persiste los estados manuales bajo la revisión y propietario actuales; omitirlos equivale a desbloqueada y detección automática. Los valores permitidos de mora son `automatic`, `overdue` y `current`. La detección de posible mora es derivada en React, no un estado bancario guardado. No modifica reglas de movimientos o saldos.
+
+### Edición y eliminación de compromisos
+
+`update-commitment` usa el mismo DTO que el alta, con el ID existente y PaidMinor cero en las propuestas de calendario; el servidor aplica los vínculos reales. `delete-commitment` usa commitmentId y elimina el agregado de compromiso mientras retira las referencias en los movimientos, sin borrar hechos financieros. Ambas operaciones usan la revisión y el propietario de la sesión. Sin nueva migración: las funciones relacionales ya sincronizan compromisos, vencimientos y movimientos por propietario.

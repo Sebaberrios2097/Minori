@@ -7,6 +7,7 @@ Este documento es el registro vivo de funcionalidades de Minori. `[x]` indica un
 ## Funcionalidades implementadas
 
 - [x] **Cuenta y sesión:** registro con alias, correo y contraseña; inicio y cierre de sesión, edición de alias y eliminación de cuenta.
+- [x] **Edición y eliminación de compromisos:** conservar abonos/movimientos, edición de planes y datos generales, consulta de vencimientos futuros y anteriores pendientes sin mezclarlos con el mes.
 - [x] **Estado de tarjetas:** bloqueo manual reversible, estado de pago informado (mora/al día) y aviso de posible mora según el mínimo y los pagos del último cierre confirmado. Sin conexión bancaria.
 - [x] **Sobregiro de cuentas:** saldo negativo con línea vinculada; alta exclusivamente desde la cuenta de depósito, sin amortización automática; saldo real principal y cupo/total combinado secundarios en Inicio.
 - [x] **Productos financieros:** cuentas de depósito, tarjetas de crédito, líneas de crédito vinculables y efectivo base; alta y edición manual, personalización de tarjetas, selección de producto predeterminado y detalle por cuenta.

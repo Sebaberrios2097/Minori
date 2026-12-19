@@ -90,3 +90,5 @@ Resultado final: 63/63 pruebas automatizadas correctas, npm run typecheck correc
 - Disponibilidad en Inicio: una cuenta sobregirada aporta cero al efectivo disponible y no resta de las demás cuentas; el saldo combinado suma los saldos positivos y los cupos ajustados. Comprobar conciliación sin doble descuento y sobregiro superior al cupo sin contaminar otras cuentas.
 
 - Estados de tarjeta: validar persistencia de bloqueo y estado manual, reversión, rechazo de estados inválidos o productos incompatibles, vencimiento inclusivo, pagos parciales y mínimo cubierto, ausencia de fechas/mínimo, exclusión de movimientos de otra moneda/producto y fecha civil de Santiago. Revisar migración y presentación visual.
+
+- Compromisos: edición de monto, fecha y datos generales conservando abonos; rechazo de dirección incompatible, continuidad de suscripción devengada/finalizada, eliminación con desvinculación y saldo bancario intacto, consulta de un vencimiento de enero desde diciembre sin alterar totales y siguiente pago de suscripción sin término.

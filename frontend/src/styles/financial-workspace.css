@@ -200,3 +200,11 @@ button.category-meter:hover .category-meter-track{border-color:var(--brand-text)
 @media(max-width:940px){.monthly-flow-panel{grid-column:span 12}}
 @media(max-width:700px){.monthly-flow-panel{padding:0 14px}.monthly-flow-row{gap:12px}}
 @container(max-width:320px){.monthly-flow-row{grid-template-columns:minmax(0,1fr);gap:12px}.monthly-flow-summary{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px 10px}.monthly-flow-summary .metric-top{flex-direction:row;align-items:center}.monthly-flow-summary>small{grid-column:1/-1}.monthly-flow-summary>strong{text-align:right}}
+
+.commitment-edit-fieldset{border:0;margin:0;padding:0;min-width:0}
+.commitment-edit-fieldset:disabled{opacity:.75}
+.commitment-detail-actions{display:flex;flex-wrap:wrap;gap:8px}
+.commitment-delete-button{color:var(--expense-text)}
+.commitment-delete-confirm{display:grid;gap:10px;background:var(--expense-tint);border:1px solid var(--border);border-radius:12px;padding:12px}
+.commitment-delete-confirm p{font-size:12px;color:var(--text);line-height:1.5}
+.commitment-delete-confirm-button{background:var(--danger,#D12F3F);color:#fff;border-color:var(--danger,#D12F3F)}

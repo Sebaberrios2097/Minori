@@ -89,6 +89,17 @@ try {
     if ($reloaded.data.commitments[0].schedule.end.kind -ne 'indefinite') { throw 'Recurring schedule not persisted.' }
     $reloaded = Call POST /finance/commands $a 200 @{revision=$reloaded.revision;kind='end-commitment';commitmentId=$subscription.id} $ownerA
     if (!$reloaded.data.commitments[0].schedule.end.date) { throw 'Subscription stop not persisted.' }
+    $editable = @{id="edit-$id";name='Compromiso ficticio';direction='receivable';currency='CLP';type='balance';dueItems=@(@{id="editable-due-$id";date='2027-01-05';amountMinor=20000;paidMinor=0})}
+    $reloaded = Call POST /finance/commands $a 200 @{revision=$reloaded.revision;kind='create-commitment';commitment=$editable} $ownerA
+    $reloaded = Call POST /finance/commands $a 200 @{revision=$reloaded.revision;kind='link-movement';movementId=$movement.id;link=@{commitmentId=$editable.id;minor=1000;refund=$false}} $ownerA
+    $editable.name='Compromiso editado'; $editable.dueItems[0].date='2027-02-05'; $editable.dueItems[0].amountMinor=25000
+    $reloaded = Call POST /finance/commands $a 200 @{revision=$reloaded.revision;kind='update-commitment';commitment=$editable} $ownerA
+    $reloaded = Call GET /finance $a 200 $null $ownerA
+    $saved = $reloaded.data.commitments | Where-Object id -eq $editable.id
+    if ($saved.name -ne 'Compromiso editado' -or $saved.dueItems[0].date -ne '2027-02-05' -or $saved.dueItems[0].paidMinor -ne 1000) { throw 'Edited commitment not persisted.' }
+    $reloaded = Call POST /finance/commands $a 200 @{revision=$reloaded.revision;kind='delete-commitment';commitmentId=$editable.id} $ownerA
+    $reloaded = Call GET /finance $a 200 $null $ownerA
+    if (($reloaded.data.commitments | Where-Object id -eq $editable.id) -or $reloaded.data.transactions.Count -ne 1 -or $reloaded.data.transactions[0].commitmentLink -or $reloaded.data.products[0].availableBalance.minor -ne 100000) { throw 'Commitment deletion changed movement or balance.' }
     $deposit = @{id="deposit-$id";name='Cuenta ficticia';country='CL';type='depositary';source='manual';active=$true;availableBalance=@{currency='CLP';minor=0};creditBalances=@()}
     $line = @{id="line-$id";name='Linea ficticia';country='CL';type='credit-line';source='manual';active=$true;linkedDepositAccountId=$deposit.id;creditBalances=@(@{currency='CLP';limitMinor=50000;usedMinor=0;availableMinor=50000})}
     $reloaded = Call POST /finance/commands $a 200 @{revision=$reloaded.revision;kind='save-product';product=$deposit;linkedLine=$line} $ownerA

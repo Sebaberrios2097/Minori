@@ -20,7 +20,8 @@ export type FinanceCommand =
   | { kind: 'base-categories' }
   | { kind: 'create-movement'; transactions: Transaction[] }
   | { kind: 'edit-movement'; movementId: string; edit: MovementEdit }
-  | { kind: 'create-commitment'; commitment: Commitment }
+  | { kind: 'create-commitment' | 'update-commitment'; commitment: Commitment }
+  | { kind: 'delete-commitment'; commitmentId:string }
   | { kind: 'end-commitment'; commitmentId:string }
   | { kind: 'link-movement'; movementId:string; link?:CommitmentLink }
   | { kind: 'update-installments'; movementId:string; installmentPlan:InstallmentPlan }

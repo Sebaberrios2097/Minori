@@ -7,6 +7,7 @@ import { Empty, MonthPicker, SectionTitle, TransactionList } from '../components
 import { MovementForm } from './forms';
 import { ExpenseBreakdown } from '../components/expense-breakdown';
 import { ManagedProductCard } from './managed-product-card';
+import { futureCommitmentItems, commitmentMonthEnd } from '../domain/commitments';
 import { defaultMovementProduct } from '../domain/movements';
 import type { Category, FinancialProduct, Transaction } from '../domain/models';
 
@@ -35,7 +36,7 @@ export function Overview() {
   const summary = summarizeMonth(data, month), available = availableWithCreditLines(data), spending = summary.spent;
   const balanceText=(minor:number|null)=>hidden?"••••••":minor===null?"Fuera de rango":clp(minor);
   const breakdown = categorySpending(data.categories, data.transactions, month).filter(c => c.amount > 0);
-  const due = data.commitments.flatMap(c => commitmentMonthItems(c,month).filter(i => i.paidMinor < i.amountMinor).map(i => ({ ...i, name: c.name, direction: c.direction }))).sort((a, b) => a.date.localeCompare(b.date));
+  const due = data.commitments.flatMap(c => [...commitmentMonthItems(c,month),...futureCommitmentItems(c,commitmentMonthEnd(month))].filter(i => i.date!==null&&i.paidMinor<i.amountMinor).map(i => ({ ...i, date:i.date!, name: c.name, direction: c.direction }))).sort((a, b) => a.date.localeCompare(b.date));
   return <><div className="page-heading"><div><p className="eyebrow">Tu resumen financiero</p><h1>Hola, {user?.name}<span className="accent-dot">.</span></h1><p>Conoce tus gastos y compromisos de un vistazo.</p></div><div className="heading-actions"><MonthPicker month={month} onChange={setMonth}/><button className="button primary" onClick={() => setNewMovement(true)}><Plus size={19}/> Movimiento</button></div></div>
     <div className="dashboard-grid"><section className="balance-hero"><div className="hero-top"><span><Wallet size={18} strokeWidth={1.75}/> Disponible en CLP</span><button className="hero-visibility" onClick={() => setHidden(v => !v)} aria-label={hidden ? 'Mostrar saldo' : 'Ocultar saldo'}>{hidden ? <EyeOff size={20}/> : <Eye size={20}/>}</button></div><div className="hero-number">{balanceText(available.real)}</div><p>Saldo disponible de tus cuentas y efectivo{available.reserved!==0&&<small className="hero-balance-explanation"> (cuentas sobregiradas: $0 disponibles)</small>}</p>{available.hasLines&&<div className="hero-credit-breakdown"><div><span>Líneas de crédito disponibles</span><strong>{balanceText(available.creditAfterOverdraft)}</strong>{available.reserved!==0&&<small>Cupo informado: {balanceText(available.credit)}<br/>Cupo reservado por sobregiro: {balanceText(available.reserved)}</small>}</div><div><span>Saldo combinado</span><strong>{balanceText(available.total)}</strong><small>Saldo disponible de cuentas y efectivo + líneas de crédito disponibles.</small></div></div>}<div className="hero-bottom"><Link to="/cuentas">Ver mis cuentas <ArrowRight size={16}/></Link><span className="hero-currency">CLP</span></div><div className="hero-decoration" aria-hidden="true"><i/><i/><i/></div></section>
       <div className="panel monthly-flow-panel">

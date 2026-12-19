@@ -92,6 +92,8 @@ public static partial class FinanceRules
             "create-movement" => CreateMovement(data,Need(cmd.Transactions)),
             "edit-movement" => EditMovement(data,cmd.MovementId,Need(cmd.Edit)),
             "create-commitment" => CreateCommitment(data,Need(cmd.Commitment)),
+            "update-commitment" => UpdateCommitment(data,Need(cmd.Commitment)),
+            "delete-commitment" => DeleteCommitment(data,cmd.CommitmentId),
             "end-commitment" => EndCommitment(data,cmd.CommitmentId),
             "link-movement" => LinkMovement(data,cmd.MovementId,cmd.Link),
             "update-installments" => UpdateInstallments(data,cmd.MovementId,Need(cmd.InstallmentPlan)),

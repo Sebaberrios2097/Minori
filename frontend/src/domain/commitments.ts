@@ -101,3 +101,28 @@ export function commitmentItemsThrough(commitment:Commitment,through:string) {
   }
   return items;
 }
+
+/** Finite plans expose all remaining future obligations; indefinite subscriptions expose only the next one. */
+export function futureCommitmentItems(commitment:Commitment,after:string){
+  const {schedule,dueItems}=commitment;
+  if(!isCommitmentDate(after))return [];
+  const future=dueItems.filter(i=>i.date!==null&&i.date>after&&i.paidMinor<i.amountMinor);
+  if(schedule?.end.kind!=='indefinite')return future;
+  if(!dueItems.length)return [];
+  const stop=schedule.end.date;
+  if(stop&&stop<schedule.firstDate)return [];
+  if(future.length)return future.filter(i=>!stop||i.date!<=stop).slice(0,1);
+  for(let index=dueItems.length;index<100000;index++){
+    const date=occurrenceDate(schedule.firstDate,schedule.frequency,index);
+    if(!date||stop&&date>stop)break;
+    if(date>after)return [{id:'future-'+commitment.id+'-'+date,date,amountMinor:dueItems[0].amountMinor,paidMinor:0}];
+  }
+  return [];
+}
+/** The display month does not remove pending obligations before or after that month. */
+export function commitmentMonthEnd(month:string){
+  return new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),0)).toISOString().slice(0,10);
+}
+export function subscriptionPlanLocked(commitment:Commitment|undefined,linked:boolean,today:string){
+  return !!commitment&&commitment.schedule?.end.kind==='indefinite'&&(!!commitment.schedule.end.date||commitment.schedule.firstDate<=today||linked);
+}

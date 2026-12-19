@@ -100,6 +100,32 @@ public static partial class FinanceRules
         c=c with{Schedule=c.Schedule with{End=new ScheduleEnd("indefinite",Date:today.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture))}};
         return d with{Commitments=d.Commitments.Select(x=>x.Id==id?c:x).ToArray()};
     }
+    static FinancialData UpdateCommitment(FinancialData d,Commitment c)
+    {
+        var old=d.Commitments.SingleOrDefault(x=>x.Id==c.Id)??throw new FinanceException("Compromiso no disponible.");
+        var linked=d.Transactions.Any(t=>t.CommitmentLink?.CommitmentId==old.Id);
+        Require(!linked||old.Direction==c.Direction,"Desvincula los movimientos antes de cambiar el tipo de compromiso.");
+        var locked=old.Schedule?.End.Kind=="indefinite"&&(old.Schedule.End.Date!=null||string.CompareOrdinal(old.Schedule.FirstDate,Today().ToString("yyyy-MM-dd",CultureInfo.InvariantCulture))<=0||linked);
+        if(locked)
+        {
+            Require(c.Type==old.Type&&Same(c.Schedule,old.Schedule)&&c.DueItems!=null&&c.DueItems.Length>0&&c.DueItems[0]!=null&&c.DueItems[0].AmountMinor==old.DueItems[0].AmountMinor,"La suscripción ya generó obligaciones o tiene abonos; solo se pueden editar sus datos generales.");
+            var seed=old.DueItems[0] with{PaidMinor=0};
+            ValidateCommitment(c with{DueItems=[seed],Schedule=old.Schedule! with{End=new ScheduleEnd("indefinite")}},d);
+            c=old with{Name=c.Name,Description=c.Description,CategoryId=c.CategoryId,Direction=c.Direction};
+        }
+        else
+        {
+            ValidateCommitment(c,d);
+            Require(!c.DueItems.Any(i=>d.Commitments.Any(x=>x.Id!=old.Id&&x.DueItems.Any(other=>other.Id==i.Id))),"Vencimiento duplicado.");
+        }
+        return d with{Commitments=d.Commitments.Select(x=>x.Id==old.Id?c:x).ToArray()};
+    }
+    static FinancialData DeleteCommitment(FinancialData d,string? id)
+    {
+        Require(d.Commitments.Any(x=>x.Id==id),"Compromiso no disponible.");
+        // Keep the original expenses, income, and their impact on balances.
+        return d with{Commitments=d.Commitments.Where(c=>c.Id!=id).ToArray(),Transactions=d.Transactions.Select(t=>t.CommitmentLink?.CommitmentId==id?t with{CommitmentLink=null}:t).ToArray()};
+    }
     static FinancialData CreateCommitment(FinancialData d,Commitment c)
     {
         Require(!d.Commitments.Any(x=>x.Id==c.Id),"Compromiso duplicado.");

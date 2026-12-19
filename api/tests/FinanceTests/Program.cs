@@ -150,4 +150,20 @@ using(var db=new MinoriDb(new DbContextOptionsBuilder<MinoriDb>().UseNpgsql("Hos
     var sql=db.GetService<IMigrator>().GenerateScript("20261219170000_LinkedOverdrafts","20261219180000_CardStatuses");
     Check(sql.Contains("card_blocked")&&sql.Contains("card_delinquency")&&sql.Contains("ck_card_status_type"),"Card status migration generates relational SQL");
 }
+var editable=new Commitment("editable","Compromiso ficticio","payable","CLP","balance",[new("editable-due","2027-01-05",20000,0)]);
+d=Apply(new(0,"create-commitment"){Commitment=editable});
+var editingMovement=new Transaction("editing-payment",currentCash.Id,"Abono","Abono ficticio",new("CLP",-1000),"2026-12-19","expense","manual"){CommitmentLink=new("editable",1000)};
+d=Apply(new(0,"create-movement"){Transactions=[editingMovement]});
+var beforeEdit=d.Products.Single(p=>p.Id==currentCash.Id).AvailableBalance!.Minor;
+d=Apply(new(0,"update-commitment"){Commitment=editable with{Name="Compromiso editado",DueItems=[new("editable-due","2027-02-05",25000,0)]}});
+Check(d.Commitments.Single(c=>c.Id=="editable").DueItems[0].PaidMinor==1000&&d.Commitments.Single(c=>c.Id=="editable").DueItems[0].Date=="2027-02-05"&&d.Products.Single(p=>p.Id==currentCash.Id).AvailableBalance!.Minor==beforeEdit,"Commitment edit recomputes abonos without altering accounts");
+Reject(()=>Apply(new(0,"update-commitment"){Commitment=editable with{Direction="receivable"}}),"Cannot change direction with linked payment");
+Reject(()=>Apply(new(0,"update-commitment"){Commitment=editable with{Id="unknown"}}),"Cannot update unknown commitment");
+d=Apply(new(0,"delete-commitment"){CommitmentId="editable"});
+Check(!d.Commitments.Any(c=>c.Id=="editable")&&d.Transactions.Single(t=>t.Id==editingMovement.Id).CommitmentLink==null&&d.Products.Single(p=>p.Id==currentCash.Id).AvailableBalance!.Minor==beforeEdit,"Delete unlinks and preserves financial movement");
+Reject(()=>Apply(new(0,"delete-commitment"){CommitmentId="unknown"}),"Cannot delete unknown commitment");
+var stopped=d.Commitments.Single(c=>c.Id=="subscription");
+d=Apply(new(0,"update-commitment"){Commitment=stopped with{Name="Suscripción editada",DueItems=stopped.DueItems.Select(i=>i with{PaidMinor=0}).ToArray()}});
+Check(d.Commitments.Single(c=>c.Id=="subscription").DueItems.SequenceEqual(stopped.DueItems),"Edit stopped subscription preserves generated obligations");
+Reject(()=>Apply(new(0,"update-commitment"){Commitment=stopped with{Schedule=stopped.Schedule! with{End=new("indefinite")}}}),"Cannot rewrite stopped subscription");
 Console.WriteLine($"{count} financial domain assertions passed.");

@@ -112,3 +112,5 @@ La primera entrega usa CSS modular por disponibilidad local de dependencias. Tai
 - Los controles de carrusel de Cuentas se ubican junto al título del grupo, sin superponerse con tarjetas. La flecha de retroceso se oculta al inicio y al regresar a él; la de avance se muestra únicamente si queda contenido a la derecha.
 
 - En Inicio, al lado del saldo disponible, ingresos y gastos se presentan en dos filas con un separador horizontal. Cada fila contiene el total y número de movimientos del mes seleccionado a la izquierda y hasta tres movimientos recientes del mismo tipo y moneda a la derecha, ordenados por fecha descendente. En pantallas estrechas el panel pasa debajo del saldo y sus columnas pueden apilarse.
+
+- El detalle de compromiso ofrece Editar (modal precargado) y Eliminar (confirmación explícita que informa qué se conserva). En Compromisos las secciones Vencimientos del mes, Próximos compromisos y Pendientes de meses anteriores mantienen agrupación por categoría; las futuras tarjetas indican fecha siguiente. Las suscripciones muestran solo la siguiente ocurrencia futura.
