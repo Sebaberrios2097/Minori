@@ -21,11 +21,12 @@ export const isInternalTransfer = (transaction: Transaction) => transaction.kind
 export const currentAvailable = (data: FinancialData) => data.products.filter(spendable).reduce((sum, p) => sum + (p.availableBalance?.currency === 'CLP' ? p.availableBalance.minor : 0), 0);
 export function availableWithCreditLines(data:FinancialData) {
   const safe=(n:bigint):number|null=>n>BigInt(Number.MAX_SAFE_INTEGER)||n<BigInt(Number.MIN_SAFE_INTEGER)?null:Number(n);
-  const real=data.products.filter(spendable).reduce((sum,p)=>sum+BigInt(p.availableBalance?.currency==='CLP'?p.availableBalance.minor:0),0n);
+  // Each account contributes its own spendable cash, never a negative amount.
+  const real=data.products.filter(spendable).reduce((sum,p)=>sum+BigInt(p.availableBalance?.currency==='CLP'?Math.max(0,p.availableBalance.minor):0),0n);
   const lines=data.products.filter(p=>p.active&&p.type==='credit-line');
   const credit=lines.reduce((sum,p)=>sum+BigInt(p.creditBalances.find(b=>b.currency==='CLP')?.availableMinor??0),0n);
   // Reserve only the reported credit of the account(s) that have a pending overdraft.
-  // The combined total already includes signed deposits, so do not subtract the reserve again.
+  // Negative deposits contribute zero cash; only their linked credit is reduced.
   const creditByAccount=new Map<string,bigint>();
   for(const line of lines){
     if(!line.linkedDepositAccountId)continue;
@@ -36,7 +37,7 @@ export function availableWithCreditLines(data:FinancialData) {
     const overdraft=-BigInt(p.availableBalance!.minor),linked=creditByAccount.get(p.id)??0n;
     return sum+(overdraft<linked?overdraft:linked);
   },0n);
-  return {real:safe(real),credit:safe(credit),creditAfterOverdraft:safe(credit-reserved),reserved:safe(reserved),total:safe(real+credit),hasLines:lines.length>0};
+  return {real:safe(real),credit:safe(credit),creditAfterOverdraft:safe(credit-reserved),reserved:safe(reserved),total:safe(real+credit-reserved),hasLines:lines.length>0};
 }
 /** A balance without a due date has no month of obligation. */
 export const commitmentItemsForMonth = (items: DueItem[], month: string) => items.filter((item): item is DueItem & { date: string } => typeof item.date === 'string' && item.date.startsWith(month + '-'));
