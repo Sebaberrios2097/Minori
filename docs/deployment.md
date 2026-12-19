@@ -2,7 +2,21 @@
 
 > **Estado actual: uso privado.** No exponer esta versión a terceros. Las referencias al flujo legal 1.0 de este documento son requisitos para reactivar antes de publicar; actualmente están suspendidos. El Blueprint sin controles de acceso adicionales deja la aplicación accesible en Internet. Ver [privacidad y reactivación](privacy.md).
 
-## Render
+## Railway
+
+El proyecto comprobado en Railway contiene el servicio web `minori` y PostgreSQL `minori-db` con volumen. El Blueprint de Render no configura Railway. Revisar en Railway la región, el plan, los límites y costos vigentes; la configuración puede cambiar.
+
+Para desplegar, conectar el repositorio al servicio web y usar el `Dockerfile` de la raíz. Compila React y publica ASP.NET Core con `wwwroot`; su comando `--migrate-and-run` comprueba PostgreSQL, aplica migraciones pendientes y luego inicia HTTP. Mantener una instancia y revisar la compatibilidad de cambios de esquema antes de escalar o actualizar.
+
+Configurar `ASPNETCORE_ENVIRONMENT=Production`, puerto de escucha y `DATABASE_URL` en las variables del servicio. El puerto de Railway debe coincidir con el de la aplicación (el Blueprint de Render usa 8080). En el proyecto comprobado, la URI usa referencias a `POSTGRES_USER`, `POSTGRES_PASSWORD`, `RAILWAY_PRIVATE_DOMAIN` y `POSTGRES_DB` de `minori-db`. No publicar valores ni logs con secretos; mantener la DB en red privada y verificar el escape de credenciales en la URI. TLS Prefer no autentica el certificado: no usarlo para una DB expuesta a Internet.
+
+Revisar los logs y comprobar `/api/v1/health`: solo devuelve éxito si PostgreSQL es accesible y no hay migraciones pendientes. En el despliegue comprobado la conexión, migraciones y healthcheck tuvieron éxito, pero se registró «Failed to determine the https port for redirect». Un servicio activo no demuestra acceso seguro.
+
+No generar un dominio público ni exponer esta versión a terceros hasta resolver HTTPS y configurar y verificar proxies confiables para Railway, cabeceras reenviadas, IP de cliente y límites. `Minori__RenderProxy` solo se aplica con `RENDER=true`; no habilita por sí solo el manejo de proxy en Railway. Verificar cookies Secure/HttpOnly y controles de acceso antes de publicar.
+
+El servicio web es stateless; los datos persisten en PostgreSQL y su volumen. Railway admite respaldos manuales y automatizados de volúmenes. Comprobar disponibilidad, frecuencia y retención según el plan; no asumir que están activos y probar una restauración en una base separada. Configurar MFA para Railway y GitHub. Referencias: https://docs.railway.com/volumes/reference#backups y https://docs.railway.com/.
+
+## Render (alternativa)
 
 El Blueprint en la raíz es la configuración de infraestructura: Web Service Docker en plan 0.5c-512mb, una instancia, PostgreSQL 18 administrado en plan 0.1c-256mb, 5 GB, ambos en Virginia (EE.UU.), acceso externo a Postgres deshabilitado. La región es una decisión de configuración inicial, no una medición de latencia ni una validación jurídica de transferencias. Cambiar la región antes de crear servicios requiere actualizar el Blueprint y la información de privacidad. Revisar costos y capacidad en el Dashboard.
 
