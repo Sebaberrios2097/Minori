@@ -142,7 +142,29 @@ button.category-meter:hover .category-meter-track{border-color:var(--brand-text)
 .hero-credit-breakdown{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0 10px;padding-top:12px;border-top:1px solid #fff6;position:relative;z-index:1}
 .hero-credit-breakdown>div{display:grid;gap:5px;min-width:0}
 .hero-credit-breakdown span{font-size:12px;opacity:.9}
+.hero-credit-breakdown small{font-size:11px;color:#F2E8FF;line-height:1.4;overflow-wrap:anywhere}
+.hero-credit-breakdown>div{align-content:start}
 .hero-credit-breakdown strong{font-size:clamp(17px,2.1vw,27px);font-weight:760;font-variant-numeric:tabular-nums;letter-spacing:-.05em;line-height:1.12;overflow-wrap:anywhere}
 .hero-credit-breakdown>div+div{border-left:1px solid #fff4;padding-left:14px}
 .commitment-category-group{margin:16px 0}.commitment-category-group h3{margin-bottom:8px;color:var(--muted);font-size:14px}
-.commitment-modal-body{align-items:stretch;justify-items:stretch}.commitment-modal-body .movement-name-field,.commitment-modal-body .movement-amount-field{align-self:center;width:100%}
+.movement-form-body.commitment-modal-body{display:grid;grid-template-columns:minmax(0,1fr);justify-items:stretch;align-items:start;gap:20px;padding:22px 24px 26px;scrollbar-width:none}
+.commitment-modal-body::-webkit-scrollbar{display:none}
+.commitment-modal-body>*,.commitment-modal-body .movement-name-field,.commitment-modal-body .movement-amount-field,.commitment-modal-body .movement-category-field{width:100%;min-width:0}
+.commitment-modal-body .segmented-field{border:0;padding:0;margin:0;min-width:0}
+.commitment-modal-body .segmented-field legend{font-size:13px;font-weight:700;color:var(--muted);padding:0;margin-bottom:9px}
+.commitment-modal-body .segmented-choice{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%;padding:5px}
+.commitment-modal-body .segmented-choice button{display:flex;align-items:center;justify-content:center;gap:10px;min-width:0;min-height:54px;padding:9px 12px;text-align:center;font-size:14px;border:1px solid transparent;border-radius:9px}
+.commitment-modal-body .segmented-choice button.selected{background:var(--brand);color:var(--segment-on-active);border-color:var(--brand-text)}
+.commitment-modal-body .segmented-choice-top{align-items:center;gap:6px}
+.commitment-modal-body .segmented-choice-check{display:none}
+.commitment-modal-body label:not(.checkbox-label):not(.search-field){gap:8px;min-width:0}
+.commitment-modal-body .movement-field-heading,.commitment-modal-body .movement-name-field>span,.commitment-modal-body .movement-amount-field>span:first-child{font-size:13px;font-weight:650}
+.commitment-modal-body .movement-category-field{justify-items:start;gap:9px}
+.commitment-modal-body .movement-category-field .movement-category-chooser{max-width:none}
+.commitment-modal-body .movement-category-chooser .search-field{display:flex;flex-direction:row;align-items:center}
+.commitment-modal-body .commitment-schedule-fields{width:100%;min-width:0;gap:16px;padding:16px}
+.commitment-modal-body .commitment-amount-row{align-items:start;gap:14px}
+.commitment-modal-body .movement-amount-input{width:100%;max-width:none}
+.commitment-modal-body .commitment-notes textarea{min-height:84px}
+@media(max-width:700px){.movement-form-body.commitment-modal-body{gap:17px;padding:18px 16px 22px}.commitment-modal-body .segmented-choice button{padding:8px 5px;font-size:12px;gap:5px}.commitment-modal-body .commitment-schedule-fields{padding:12px}}
+@media(max-width:400px){.commitment-modal-body .commitment-amount-row.form-row{grid-template-columns:1fr}}

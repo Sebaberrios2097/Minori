@@ -8,7 +8,7 @@ type Props=Omit<InputHTMLAttributes<HTMLInputElement>,'type'|'inputMode'|'value'
 export function AmountInput({currency,value,onValueChange,onPaste,allowNegative=false,maxLength=24,...props}:Props){
   const isClp=currency==='CLP';
   const format=(v:string)=>allowNegative&&v.startsWith('-')?'-'+formatClpInput(v.slice(1)):formatClpInput(v);
-  return <input {...props} type="text" inputMode={isClp?'numeric':'decimal'} maxLength={maxLength} value={isClp?format(value):value}
+  return <input {...props} type="text" inputMode={allowNegative?'text':isClp?'numeric':'decimal'} maxLength={maxLength} value={isClp?format(value):value}
     onPaste={event=>{
       onPaste?.(event);
       if(isClp&&clpInputDigits(allowNegative?event.clipboardData.getData('text').trim().replace(/^-/,''):event.clipboardData.getData('text'))===null)event.preventDefault();

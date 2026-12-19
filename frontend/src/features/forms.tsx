@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { ArrowDownLeft, ArrowUpRight } from 'lucide-react';
 import { useData } from '../app/providers';
-import { CategorySelect, SegmentedChoice } from '../components/ui';
-import { CenteredMovementDialog } from '../components/movement-ui';
+import { SegmentedChoice } from '../components/ui';
+import { CategoryChooser } from './movement-editor';
+import { CategoryPill, CenteredMovementDialog } from '../components/movement-ui';
 import { AmountInput } from '../components/amount-input';
 import type { CloseDialog } from '../components/modal-dialog';
 import { clp, moneyDate } from '../domain/finance';
@@ -31,6 +32,7 @@ export function CommitmentForm({ onClose }: { onClose: () => void }) {
   const [count, setCount] = useState('3');
   const [endDate, setEndDate] = useState('');
   const [category, setCategory] = useState('');
+  const [categoryOpen, setCategoryOpen] = useState(false);
   const [description, setDescription] = useState('');
   const [error, setError] = useState('');
 
@@ -66,15 +68,17 @@ export function CommitmentForm({ onClose }: { onClose: () => void }) {
 
   return <CenteredMovementDialog title="Nuevo compromiso" onClose={onClose} wide={false}>
     {close=><form className="movement-form" onSubmit={e=>submit(e,close)}><div className="movement-form-body form-stack commitment-modal-body">
-      <SegmentedChoice<Commitment['direction']> label="Tipo de compromiso" options={[{value:'payable',label:'Por pagar',icon:ArrowUpRight,tone:'expense'},{value:'receivable',label:'Por cobrar',icon:ArrowDownLeft,tone:'income'}]} value={direction} onChange={value => { setDirection(value); setCategory(''); }}/>
+      <SegmentedChoice<Commitment['direction']> label="Tipo de compromiso" options={[{value:'payable',label:'Por pagar',icon:ArrowUpRight,tone:'expense'},{value:'receivable',label:'Por cobrar',icon:ArrowDownLeft,tone:'income'}]} value={direction} onChange={value => { if(value!==direction){setDirection(value); setCategory(''); setCategoryOpen(false);} }}/>
       <label className="movement-name-field"><span>Nombre</span><input required value={name} onChange={e => setName(e.target.value)} maxLength={90}/></label>
-      <CategorySelect categories={data.categories} usage={direction === 'payable' ? 'expense' : 'income'} value={category} onChange={setCategory}/>
+      <div className="movement-category-field"><span className="movement-field-heading">Categoría</span><CategoryPill categories={data.categories} id={category} onClick={()=>setCategoryOpen(open=>!open)} expanded={categoryOpen}/>
+        {categoryOpen&&<CategoryChooser categories={data.categories} usage={direction==='payable'?'expense':'income'} value={category} onChange={value=>{setCategory(value);setCategoryOpen(false);}}/>}
+      </div>
       <label>Modalidad de pago<select value={type} onChange={e => { setType(e.target.value as Commitment['type']); if(e.target.value!=='recurring'&&endKind==='indefinite')setEndKind('count'); setError(''); }}>
         <option value="balance">Saldo único (sin repetición)</option>
         <option value="installments">En cuotas</option>
         <option value="recurring">Pago recurrente</option>
       </select></label>
-      <div className={!repeated && noDeadline ? undefined : 'form-row'}>
+      <div className={!repeated && noDeadline ? 'commitment-amount-row' : 'form-row commitment-amount-row'}>
         <label className={"movement-amount-field kind-"+(direction==="payable"?"expense":"income")}><span>{repeated ? (type === "installments" ? "Monto por cuota" : "Monto por período") : "Monto total"}</span><span className="movement-amount-input"><span aria-hidden="true">$</span><AmountInput aria-label="Monto en pesos chilenos" currency="CLP" required value={amount} onValueChange={setAmount}/><small>CLP</small></span></label>
         {(repeated || !noDeadline) && <label>{repeated ? 'Primer vencimiento' : 'Vencimiento'}<input type="date" required value={date} onChange={e=>setDate(e.target.value)}/></label>}
       </div>
@@ -92,7 +96,7 @@ export function CommitmentForm({ onClose }: { onClose: () => void }) {
         {previewError && <p className="form-help">{previewError}</p>}
         <p className="form-help">El primer vencimiento cuenta como el primer pago.</p>
       </fieldset>}
-      <label>Notas (opcional)<textarea rows={3} value={description} onChange={e=>setDescription(e.target.value)} maxLength={200}/></label>
+      <label className="commitment-notes">Notas (opcional)<textarea rows={3} value={description} onChange={e=>setDescription(e.target.value)} maxLength={200}/></label>
       {!repeated && amountValid(amount) && <p className="form-help">Pendiente inicial: {clp(Number(amount))}.</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
       </div><div className="movement-form-footer"><button type="button" className="button secondary" onClick={()=>close()}>Cancelar</button><button className="button primary">Guardar compromiso</button></div>

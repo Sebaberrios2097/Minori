@@ -11,13 +11,27 @@ test('saldo real más líneas CLP activas, excluye tarjetas y líneas inactivas'
     {type:'credit-line',active:true,creditBalances:[{currency:'CLP',availableMinor:400}]},
     {type:'credit-card',active:true,creditBalances:[{currency:'CLP',availableMinor:999}]},
     {type:'credit-line',active:false,creditBalances:[{currency:'CLP',availableMinor:999}]}];
-  assert.deepEqual(availableWithCreditLines({products}),{real:300,credit:400,total:700,hasLines:true});
-  assert.deepEqual(availableWithCreditLines({products:products.slice(0,2)}),{real:300,credit:0,total:300,hasLines:false});
+  assert.deepEqual(availableWithCreditLines({products}),{real:300,credit:400,creditAfterOverdraft:400,reserved:0,total:700,hasLines:true});
+  assert.deepEqual(availableWithCreditLines({products:products.slice(0,2)}),{real:300,credit:0,creditAfterOverdraft:0,reserved:0,total:300,hasLines:false});
 });
 
 test('el sobregiro resta del disponible combinado sin modificar la línea',()=>{
-  const products=[{type:'depositary',active:true,availableBalance:{currency:'CLP',minor:-40000}},{type:'credit-line',active:true,creditBalances:[{currency:'CLP',availableMinor:50000}]}];
-  assert.deepEqual(availableWithCreditLines({products}),{real:-40000,credit:50000,total:10000,hasLines:true});
+  const products=[{id:'a',type:'depositary',active:true,availableBalance:{currency:'CLP',minor:-40000}},{id:'l',linkedDepositAccountId:'a',type:'credit-line',active:true,creditBalances:[{currency:'CLP',availableMinor:50000}]}];
+  assert.deepEqual(availableWithCreditLines({products}),{real:-40000,credit:50000,creditAfterOverdraft:10000,reserved:40000,total:10000,hasLines:true});
+});
+
+test('la disponibilidad de líneas se ajusta por cuenta vinculada y no duplica el sobregiro al conciliar',()=>{
+  const products=[
+    {id:'a',type:'depositary',active:true,availableBalance:{currency:'CLP',minor:-60000}},
+    {id:'b',type:'depositary',active:true,availableBalance:{currency:'CLP',minor:20000}},
+    {id:'l1',type:'credit-line',active:true,linkedDepositAccountId:'a',creditBalances:[{currency:'CLP',availableMinor:30000}]},
+    {id:'l2',type:'credit-line',active:true,linkedDepositAccountId:'a',creditBalances:[{currency:'CLP',availableMinor:20000}]},
+    {id:'l3',type:'credit-line',active:true,linkedDepositAccountId:'b',creditBalances:[{currency:'CLP',availableMinor:70000}]},
+  ];
+  assert.deepEqual(availableWithCreditLines({products}),{real:-40000,credit:120000,creditAfterOverdraft:70000,reserved:50000,total:80000,hasLines:true});
+  const reconciled=products.map(p=>p.id==='a'?{...p,availableBalance:{currency:'CLP',minor:-10000}}:p.id==='l1'||p.id==='l2'?{...p,creditBalances:[{currency:'CLP',availableMinor:0}]}:p);
+  assert.deepEqual(availableWithCreditLines({products:reconciled}),{real:10000,credit:70000,creditAfterOverdraft:70000,reserved:0,total:80000,hasLines:true});
+  assert.equal(products[2].creditBalances[0].availableMinor,30000);
 });
 
 test('facturación variable inclusiva prioriza fechas informadas y pago exacto',()=>{

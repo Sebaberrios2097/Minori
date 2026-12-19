@@ -24,7 +24,19 @@ export function availableWithCreditLines(data:FinancialData) {
   const real=data.products.filter(spendable).reduce((sum,p)=>sum+BigInt(p.availableBalance?.currency==='CLP'?p.availableBalance.minor:0),0n);
   const lines=data.products.filter(p=>p.active&&p.type==='credit-line');
   const credit=lines.reduce((sum,p)=>sum+BigInt(p.creditBalances.find(b=>b.currency==='CLP')?.availableMinor??0),0n);
-  return {real:safe(real),credit:safe(credit),total:safe(real+credit),hasLines:lines.length>0};
+  // Reserve only the reported credit of the account(s) that have a pending overdraft.
+  // The combined total already includes signed deposits, so do not subtract the reserve again.
+  const creditByAccount=new Map<string,bigint>();
+  for(const line of lines){
+    if(!line.linkedDepositAccountId)continue;
+    const available=BigInt(line.creditBalances.find(b=>b.currency==='CLP')?.availableMinor??0);
+    creditByAccount.set(line.linkedDepositAccountId,(creditByAccount.get(line.linkedDepositAccountId)??0n)+available);
+  }
+  const reserved=data.products.filter(p=>p.active&&p.type==='depositary'&&p.availableBalance?.currency==='CLP'&&p.availableBalance.minor<0).reduce((sum,p)=>{
+    const overdraft=-BigInt(p.availableBalance!.minor),linked=creditByAccount.get(p.id)??0n;
+    return sum+(overdraft<linked?overdraft:linked);
+  },0n);
+  return {real:safe(real),credit:safe(credit),creditAfterOverdraft:safe(credit-reserved),reserved:safe(reserved),total:safe(real+credit),hasLines:lines.length>0};
 }
 /** A balance without a due date has no month of obligation. */
 export const commitmentItemsForMonth = (items: DueItem[], month: string) => items.filter((item): item is DueItem & { date: string } => typeof item.date === 'string' && item.date.startsWith(month + '-'));

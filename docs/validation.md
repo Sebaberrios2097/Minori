@@ -84,3 +84,5 @@ Resultado final: 63/63 pruebas automatizadas correctas, npm run typecheck correc
 - Pendiente comprobar las nuevas vistas interactivamente en navegador y móvil (carruseles, encabezados persistentes, diálogo y agrupación de compromisos), y ampliar/actualizar el calendario móvil de feriados para años posteriores a 2027 y reglas específicas de bancos.
 
 - Sobregiro vinculado: verificar alta conjunta de productos, rechazo de línea independiente y saldo negativo sin línea, gasto de 40.000 CLP con línea de 50.000 CLP sin cambiar su cupo, límite combinado de 10.000 CLP y rechazo por exceso. Verificar también persistencia de saldos negativos tras migración.
+
+- Verificar el selector de categorías de compromisos por dirección, la distribución de campos a ancho completo y el ingreso directo del signo menos. Comprobar reserva de cupo por cuenta vinculada, distintas líneas y cuentas, sobregiro superior al cupo, conciliación y ausencia de doble descuento.
