@@ -169,19 +169,34 @@ using(var db=new MinoriDb(new DbContextOptionsBuilder<MinoriDb>().UseNpgsql("Hos
     Check(sql.Contains("card_blocked")&&sql.Contains("card_delinquency")&&sql.Contains("ck_card_status_type"),"Card status migration generates relational SQL");
 }
 var editable=new Commitment("editable","Compromiso ficticio","payable","CLP","balance",[new("editable-due","2027-01-05",20000,0)]);
-d=Apply(new(0,"create-commitment"){Commitment=editable});
+Reject(()=>Apply(new(0,"create-commitment"){Commitment=editable with{CardProductId="foreign-card"}}),"Missing or foreign card rejected");
+Reject(()=>Apply(new(0,"create-commitment"){Commitment=editable with{CardProductId=cash.Id}}),"Liquid product cannot be associated as a credit card");
+d=Apply(new(0,"create-commitment"){Commitment=editable with{CardProductId=card.Id}});
+Check(d.Commitments.Single(c=>c.Id=="editable").CardProductId==card.Id,"Commitment can reference own credit card");
 var editingMovement=new Transaction("editing-payment",currentCash.Id,"Abono","Abono ficticio",new("CLP",-1000),"2026-12-19","expense","manual"){CommitmentLink=new("editable",1000)};
 d=Apply(new(0,"create-movement"){Transactions=[editingMovement]});
 var beforeEdit=d.Products.Single(p=>p.Id==currentCash.Id).AvailableBalance!.Minor;
 d=Apply(new(0,"update-commitment"){Commitment=editable with{Name="Compromiso editado",DueItems=[new("editable-due","2027-02-05",25000,0)]}});
 Check(d.Commitments.Single(c=>c.Id=="editable").DueItems[0].PaidMinor==1000&&d.Commitments.Single(c=>c.Id=="editable").DueItems[0].Date=="2027-02-05"&&d.Products.Single(p=>p.Id==currentCash.Id).AvailableBalance!.Minor==beforeEdit,"Commitment edit recomputes abonos without altering accounts");
+Check(d.Commitments.Single(c=>c.Id=="editable").CardProductId==null,"Optional card can be removed");
+Reject(()=>Apply(new(0,"edit-movement"){MovementId=editingMovement.Id,Edit=new("Abono",UpdateCommitmentLink:true,CommitmentLink:new("editable",1001))}),"Atomic edit rejects excess link");
+d=Apply(new(0,"edit-movement"){MovementId=editingMovement.Id,Edit=new("Abono",UpdateCommitmentLink:true)});
+Check(d.Commitments.Single(c=>c.Id=="editable").DueItems[0].PaidMinor==0&&d.Products.Single(p=>p.Id==currentCash.Id).AvailableBalance!.Minor==beforeEdit,"Movement edit unlinks and preserves balance");
+d=Apply(new(0,"edit-movement"){MovementId=editingMovement.Id,Edit=new("Abono",UpdateCommitmentLink:true,CommitmentLink:new("editable",800))});
+Check(d.Commitments.Single(c=>c.Id=="editable").DueItems[0].PaidMinor==800&&d.Products.Single(p=>p.Id==currentCash.Id).AvailableBalance!.Minor==beforeEdit,"Movement edit links and recomputes obligation atomically");
 Reject(()=>Apply(new(0,"update-commitment"){Commitment=editable with{Direction="receivable"}}),"Cannot change direction with linked payment");
 Reject(()=>Apply(new(0,"update-commitment"){Commitment=editable with{Id="unknown"}}),"Cannot update unknown commitment");
 d=Apply(new(0,"delete-commitment"){CommitmentId="editable"});
 Check(!d.Commitments.Any(c=>c.Id=="editable")&&d.Transactions.Single(t=>t.Id==editingMovement.Id).CommitmentLink==null&&d.Products.Single(p=>p.Id==currentCash.Id).AvailableBalance!.Minor==beforeEdit,"Delete unlinks and preserves financial movement");
 Reject(()=>Apply(new(0,"delete-commitment"){CommitmentId="unknown"}),"Cannot delete unknown commitment");
 var stopped=d.Commitments.Single(c=>c.Id=="subscription");
-d=Apply(new(0,"update-commitment"){Commitment=stopped with{Name="Suscripción editada",DueItems=stopped.DueItems.Select(i=>i with{PaidMinor=0}).ToArray()}});
-Check(d.Commitments.Single(c=>c.Id=="subscription").DueItems.SequenceEqual(stopped.DueItems),"Edit stopped subscription preserves generated obligations");
+d=Apply(new(0,"update-commitment"){Commitment=stopped with{Name="Suscripción editada",CardProductId=card.Id,DueItems=stopped.DueItems.Select(i=>i with{PaidMinor=0}).ToArray()}});
+Check(d.Commitments.Single(c=>c.Id=="subscription").DueItems.SequenceEqual(stopped.DueItems)&&d.Commitments.Single(c=>c.Id=="subscription").CardProductId==card.Id,"Edit stopped subscription preserves generated obligations and sets card");
 Reject(()=>Apply(new(0,"update-commitment"){Commitment=stopped with{Schedule=stopped.Schedule! with{End=new("indefinite")}}}),"Cannot rewrite stopped subscription");
+using(var db=new MinoriDb(new DbContextOptionsBuilder<MinoriDb>().UseNpgsql("Host=localhost;Database=synthetic;Username=synthetic;Password=synthetic").Options))
+{
+    Check(db.Database.GetMigrations().Contains("20261219190000_CommitmentCards"),"Commitment card migration discoverable");
+    var sql=db.GetService<IMigrator>().GenerateScript("20261219180000_CardStatuses","20261219190000_CommitmentCards");
+    Check(sql.Contains("card_product_id")&&sql.Contains("FOREIGN KEY (account_id,card_product_id)")&&sql.Contains("cardProductId"),"Commitment cards SQL with owner-scoped reference and read/write");
+}
 Console.WriteLine($"{count} financial domain assertions passed.");

@@ -48,6 +48,7 @@ public static partial class FinanceRules
     {
         Require(Id(c.Id)&&Text(c.Name,90)&&Optional(c.Description,200)&&(c.Direction is "payable" or "receivable")&&c.Currency=="CLP"&&(c.Type is "balance" or "installments" or "recurring"),"Compromiso inválido.");
         CategoryAllowed(d,c.CategoryId,c.Direction=="payable"?"expense":"income");
+        ValidateCommitmentCard(c,d);
         Require(c.DueItems!=null&&c.DueItems.Length is >=1 and <=1000&&c.DueItems.All(i=>i!=null)&&c.DueItems.Select(i=>i.Id).Distinct().Count()==c.DueItems.Length,"Vencimientos inválidos.");
         BigInteger total=0;
         foreach(var item in c.DueItems!){Require(Id(item.Id)&&Positive(item.AmountMinor)&&item.PaidMinor==0&&(Date(item.Date)||item.Date==null&&c.Type=="balance"),"Monto, abono o vencimiento inválido.");total+=item.AmountMinor;}
@@ -71,6 +72,11 @@ public static partial class FinanceRules
             dates.Add(occurrence!.Value.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture));
         }
         Require(c.DueItems!.Length==dates.Count&&c.DueItems.Select(i=>i.Date).SequenceEqual(dates)&&c.DueItems.All(i=>i.AmountMinor==c.DueItems[0].AmountMinor),"Los vencimientos no coinciden con el plan.");
+    }
+    static void ValidateCommitmentCard(Commitment c,FinancialData d)
+    {
+        if(c.CardProductId!=null)
+            Require(d.Products.Any(p=>p.Id==c.CardProductId&&p.Type=="credit-card"&&p.Active&&p.CreditBalances.Any(b=>b.Currency==c.Currency)),"Selecciona una tarjeta de crédito activa y propia.");
     }
     static DateOnly Today()=>DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow,"America/Santiago"));
     static Commitment ExpandRecurring(Commitment c,DateOnly through)
@@ -111,7 +117,7 @@ public static partial class FinanceRules
             Require(c.Type==old.Type&&Same(c.Schedule,old.Schedule)&&c.DueItems!=null&&c.DueItems.Length>0&&c.DueItems[0]!=null&&c.DueItems[0].AmountMinor==old.DueItems[0].AmountMinor,"La suscripción ya generó obligaciones o tiene abonos; solo se pueden editar sus datos generales.");
             var seed=old.DueItems[0] with{PaidMinor=0};
             ValidateCommitment(c with{DueItems=[seed],Schedule=old.Schedule! with{End=new ScheduleEnd("indefinite")}},d);
-            c=old with{Name=c.Name,Description=c.Description,CategoryId=c.CategoryId,Direction=c.Direction};
+            c=old with{Name=c.Name,Description=c.Description,CategoryId=c.CategoryId,Direction=c.Direction,CardProductId=c.CardProductId};
         }
         else
         {

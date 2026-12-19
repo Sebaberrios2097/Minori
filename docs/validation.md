@@ -96,3 +96,5 @@ Resultado final: 63/63 pruebas automatizadas correctas, npm run typecheck correc
 - Listado de compromisos: comprobar agrupación única por categoría/subcategoría, color de barras, filtros combinables, compromisos sin categoría, fechas futuras, saldos y excedentes sin duplicación, y próxima ocurrencia de suscripciones al día.
 
 - Transferencias desde líneas: comprobar origen elegible, regularización parcial y total sin duplicar gasto, rectificación de ambos lados, abono a la línea, pago de tarjeta desde la línea, rechazo por exceso de cupo y tarjeta como origen; verificar que la disponibilidad combinada no se reduzca nuevamente al conciliar.
+
+- Compromisos: probar secciones del mes elegido, pendientes anteriores/excedentes, sin fecha y próximos, sin duplicación de planes; consultar históricos en su mes. Probar acciones independientes de tarjeta, historial de solo lectura, alta/edición/desvinculación de tarjeta propia, rechazo de producto ajeno o no compatible, y vinculación/desvinculación atómica desde edición de movimiento.

@@ -1,19 +1,16 @@
 import { useState, useRef, useEffect, type ReactNode } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
-import { ArrowDownLeft, CalendarDays, Plus, ChevronLeft, ChevronRight, Pencil, Trash2 } from 'lucide-react';
+import { ArrowDownLeft, CalendarDays, Plus, ChevronLeft, ChevronRight, Pencil, Trash2, CreditCard } from 'lucide-react';
 import { useData } from '../app/providers';
 import { clp, currentMonth, formatMoney, financialProductSections, monthLabel, moneyDate, pendingCommitmentAmount, productPath, summarizeMonth } from '../domain/finance';
 import { Empty, SideDrawer, MonthPicker, SectionTitle } from '../components/ui';
 import { AccountForm, CommitmentForm } from './forms';
 import { ManagedProductCard } from './managed-product-card';
 import { frequencyLabel, commitmentItemsThrough, futureCommitmentItems } from '../domain/commitments';
-import type { Category, Commitment, DueItem, ProductType } from '../domain/models';
-import { MovementForm } from './movement-editor';
-import { newMovementDraft, defaultMovementProduct } from '../domain/movements';
-import { AmountInput } from '../components/amount-input';
+import type { Category, Commitment, DueItem, FinancialProduct, ProductType } from '../domain/models';
+import { CenteredMovementDialog } from '../components/movement-ui';
 import { carouselEdges } from '../domain/carousel';
-import { categoryColor, categoryForeground, CategoryIcon } from '../components/category-icons';
-import { ALL_COMMITMENTS, UNCATEGORIZED_COMMITMENTS, commitmentListRows, filterCommitmentRows, groupCommitmentRows, type CommitmentListRow, type CommitmentStatusFilter } from '../domain/commitment-list';
+import { ALL_COMMITMENTS, UNCATEGORIZED_COMMITMENTS, commitmentListRows, filterCommitmentRows, groupCommitmentRows, partitionCommitmentRows, type CommitmentPeriodRow, type CommitmentStatusFilter } from '../domain/commitment-list';
 
 
 export function Accounts() {
@@ -66,33 +63,36 @@ function ProductStrip({title,subtitle,children}:{title:string;subtitle:string;ch
   </div>;
 }
 export { Movements } from './movements';
-function CommitmentCard({row,onClick}:{row:CommitmentListRow;onClick:()=>void}){
-  const {commitment:c,pending,total,paid,next,nextFuture,excess,activeSubscription}=row;
+function CommitmentCard({row,card,onClick,onEdit,onDelete}:{row:CommitmentPeriodRow;card?:FinancialProduct;onClick:()=>void;onEdit:()=>void;onDelete:()=>void}){
+  const {commitment:c,pending,next,nextFuture,excess,period,periodItems,activeSubscription}=row;
   const money=(minor:number)=>formatMoney({minor,currency:c.currency});
   const formatDate=(value:string)=>new Intl.DateTimeFormat('es-CL',{dateStyle:'medium',timeZone:'UTC'}).format(new Date(value+'T00:00:00Z'));
-  const nextLabel=next?.date?formatDate(next.date):'';
-  const undated=c.dueItems.some(i=>i.date===null);
-  const futureOnly=activeSubscription&&pending===0&&!!next;
-  const status=excess>0?'Excedente':futureOnly?'Al día':pending===0?'Saldado':paid>0?'Parcial':'Pendiente';
-  return <button type="button" className="panel commitment-card" onClick={onClick}>
-    <div className="commitment-card-heading"><span className={'badge '+(c.direction==='receivable'?'badge-income':'')}>{c.direction==='payable'?'Por pagar':'Por cobrar'}</span><span className="commitment-state">{status}</span></div>
-    <h3>{c.name}</h3><span className="muted-text">{undated?'Sin fecha límite':nextLabel?(next!.date!<moneyDate()?'Pendiente desde: ':'Próximo vencimiento: ')+nextLabel:'Sin vencimientos pendientes'}{c.schedule?' · '+frequencyLabel(c.schedule.frequency):''}</span>
-    {nextFuture?.date&&nextFuture.date!==next?.date&&<span className="muted-text">Próximo vencimiento: {formatDate(nextFuture.date)}</span>}
-    <span className="commitment-card-amount-label">{excess>0?'Excedente por devolver':futureOnly?'Próximo pago':activeSubscription?'Saldo generado pendiente':'Saldo pendiente total'}</span>
-    <strong>{money(excess>0?excess:futureOnly?next!.amountMinor:pending)}</strong>
-    {!(futureOnly&&total===0)&&<><div className="bar-track"><div className="bar-fill" style={{width:(total?Math.min(100,paid/total*100):0)+'%',background:'var(--brand)'}}/></div>
-      <div className="commitment-card-bottom"><span>{money(paid)} abonado</span><span>{money(total)} {activeSubscription?'generado':'total'}</span></div></>}
-  </button>;
+  const total=periodItems.reduce((sum,i)=>sum+i.amountMinor,0);
+  const due=pendingCommitmentAmount(periodItems),paid=total-due;
+  const date=(periodItems.find(i=>i.paidMinor<i.amountMinor)??periodItems[0])?.date;
+  const status=excess>0?'Excedente':due===0?'Saldado':paid>0?'Parcial':!!date&&date<moneyDate()?'Vencido':'Pendiente';
+  const label=excess>0?'Excedente por devolver':period==='month'?'Pendiente del mes':period==='overdue'?'Pendiente anterior':period==='upcoming'?'Próximo pago':'Saldo pendiente';
+  return <article className="panel commitment-card-shell">
+    <button type="button" className="commitment-card" onClick={onClick} aria-label={'Ver compromiso '+c.name}>
+      <div className="commitment-card-heading"><span className={'badge '+(c.direction==='receivable'?'badge-income':'')}>{c.direction==='payable'?'Por pagar':'Por cobrar'}</span><span className={'commitment-state'+(status==='Vencido'?' is-overdue':'')}>{status}</span></div>
+      <h3>{c.name}</h3>
+      <span className="commitment-card-date">{period==='undated'?'Sin fecha límite':date?(status==='Vencido'?'Pendiente desde: ':'Vencimiento: ')+formatDate(date):'Sin vencimiento pendiente'}{c.schedule?' · '+frequencyLabel(c.schedule.frequency):''}</span>
+      {card&&<span className="commitment-card-product"><CreditCard size={15}/>{card.alias??card.name}{card.last4?' · •••• '+card.last4:''}</span>}
+      <div className="commitment-card-money"><span className="commitment-card-amount-label">{label}</span><strong>{money(excess>0?excess:due)}</strong>{!activeSubscription&&pending!==due&&<small>Saldo pendiente total: {money(pending)}</small>}{activeSubscription&&pending!==due&&<small>Saldo generado pendiente: {money(pending)}</small>}</div>
+      {total>0&&<><div className="bar-track"><div className="bar-fill" style={{width:Math.min(100,paid/total*100)+'%',background:'var(--brand)'}}/></div><div className="commitment-card-bottom"><span>{money(paid)} abonado</span><span>{money(total)} {period==='month'?'del mes':'programado'}</span></div></>}
+      {next?.date&&date!==next.date&&next.date<(date??'9999-12-31')&&next.date<moneyDate()&&<small className="commitment-card-date">Pendiente desde: {formatDate(next.date)}</small>}
+      {nextFuture?.date&&nextFuture.date!==date&&nextFuture.date>(date??'')&&<small className="commitment-card-date">Próximo vencimiento: {formatDate(nextFuture.date)}</small>}
+    </button>
+    <div className="product-card-actions">
+      <button type="button" className="product-card-action" title="Editar compromiso" aria-label={'Editar '+c.name} onClick={onEdit}><Pencil size={16}/></button>
+      <button type="button" className="product-card-action commitment-card-delete" title="Eliminar compromiso" aria-label={'Eliminar '+c.name} onClick={onDelete}><Trash2 size={16}/></button>
+    </div>
+  </article>;
 }
-function CommitmentCategoryBar({category,sub=false}:{category?:Category;sub?:boolean}){
-  const name=category?.name??(sub?'Sin subcategoría':'Sin categoría');
-  const style=category?{backgroundColor:categoryColor(category.color),color:categoryForeground(categoryColor(category.color))}:undefined;
-  const Heading=sub?'h3':'h2';
-  return <Heading className={'commitment-category-bar'+(sub?' is-subcategory':'')} style={style}>
-    {category&&<CategoryIcon {...category} size={sub?25:30}/>}<span>{name}</span>
-  </Heading>;
+function CommitmentCategoryHeading({category,sub=false}:{category?:Category;sub?:boolean}){
+  const Heading=sub?'h4':'h3';
+  return <Heading className={'commitment-category-heading'+(sub?' is-subcategory':'')}>{category?.name??(sub?'Sin subcategoría':'Sin categoría')}</Heading>;
 }
-
 /** Each obligation is a dated (or undated) balance, not a completed payment. */
 function CommitmentDueCard({ item, commitment }: { item: DueItem; commitment: Commitment }) {
   const pending = pendingCommitmentAmount([item]);
@@ -120,10 +120,9 @@ function CommitmentDueCard({ item, commitment }: { item: DueItem; commitment: Co
   </article>;
 }
 
-function CommitmentDetail({ commitment, onNewMovement, onEdit, onDeleted }: { commitment: Commitment; onNewMovement:(refund:boolean)=>void;onEdit:()=>void;onDeleted:()=>void }) {
-  const {data,update}=useData();
-  const [deleting,setDeleting]=useState(false),[confirmDelete,setConfirmDelete]=useState(false);
-  const [refund,setRefund]=useState(false),[movementId,setMovementId]=useState(''),[minor,setMinor]=useState(''),[error,setError]=useState('');
+function CommitmentDetail({commitment}:{commitment:Commitment}) {
+  const {data}=useData();
+  const card=data.products.find(p=>p.id===commitment.cardProductId);
   const linked=data.transactions.filter(t=>t.commitmentLink?.commitmentId===commitment.id).sort((a,b)=>b.date.localeCompare(a.date));
   const net=linked.reduce((s,t)=>s+(t.commitmentLink!.refund?-1:1)*t.commitmentLink!.minor,0);
   const money = (minor: number) => formatMoney({ minor, currency: commitment.currency });
@@ -133,12 +132,9 @@ function CommitmentDetail({ commitment, onNewMovement, onEdit, onDeleted }: { co
   const total = items.reduce((sum, item) => sum + item.amountMinor, 0);
   const paid = items.reduce((sum, item) => sum + item.paidMinor, 0);
   const excess=Math.max(0,net-total);
-  const candidates=data.transactions.filter(t=>!t.commitmentLink&&t.amount.currency===commitment.currency&&t.kind===(((commitment.direction==='payable')!==refund)?'expense':'income'));
-  const saveLink=async(id:string,remove=false)=>{setError('');try{const t=data.transactions.find(t=>t.id===id);if(!t)return;await update({kind:'link-movement',movementId:id,link:remove?undefined:{commitmentId:commitment.id,minor:Number(minor||Math.abs(t.amount.minor)),refund}});setMovementId('');setMinor('');}catch(err){setError(err instanceof Error?err.message:'No se pudo actualizar el abono.');}};
   return <div className="detail-block commitment-detail">
     <span className={'badge '+(commitment.direction === 'receivable' ? 'badge-income' : '')}>{commitment.direction === 'payable' ? 'Por pagar' : 'Por cobrar'}</span>
-    <div className="commitment-detail-actions"><button className="button secondary" type="button" onClick={onEdit}><Pencil size={16}/> Editar</button><button className="button secondary commitment-delete-button" type="button" onClick={()=>setConfirmDelete(true)}><Trash2 size={16}/> Eliminar</button></div>
-    {confirmDelete&&<section className="commitment-delete-confirm" role="group" aria-label="Confirmar eliminación"><h3>¿Eliminar este compromiso?</h3><p>Se eliminarán sus vencimientos y vínculos. Los movimientos y saldos de tus cuentas se conservarán.</p><div className="commitment-detail-actions"><button className="button secondary" type="button" disabled={deleting} onClick={()=>setConfirmDelete(false)}>Cancelar</button><button className="button primary commitment-delete-confirm-button" type="button" disabled={deleting} onClick={async()=>{setDeleting(true);setError('');try{await update({kind:'delete-commitment',commitmentId:commitment.id});onDeleted();}catch(err){setError(err instanceof Error?err.message:'No se pudo eliminar.');setDeleting(false);}}}>{deleting?'Eliminando…':'Confirmar eliminación'}</button></div>{error&&<p role="alert" className="form-error">{error}</p>}</section>}
+    {card&&<p className="commitment-card-product"><CreditCard size={18}/> Tarjeta asociada: {card.alias??card.name}{card.last4?" · •••• "+card.last4:""}</p>}
     {commitment.description && <div><h3>Notas</h3><p>{commitment.description}</p></div>}
     <section className="commitment-detail-summary" aria-label="Resumen del compromiso">
       <div className="commitment-detail-main"><span>{indefinite?"Saldo vencido / vigente":"Saldo pendiente total"}</span><strong>{money(pendingCommitmentAmount(items))}</strong></div>
@@ -151,17 +147,15 @@ function CommitmentDetail({ commitment, onNewMovement, onEdit, onDeleted }: { co
       {nextSubscription.length>0&&<><h3>Próximo pago previsto</h3><div className="commitment-due-list">{nextSubscription.map(item=><CommitmentDueCard key={item.id} item={item} commitment={commitment}/>)}</div></>}
       {!commitment.dueItems.length && <Empty title="Sin obligaciones registradas"/>}
     </section>
-    <section className="form-stack"><h3>Historial de abonos y devoluciones</h3>{indefinite&&<button className="button secondary" type="button" onClick={async()=>{if(!window.confirm("¿Detener los vencimientos futuros de esta suscripción?"))return;try{await update({kind:"end-commitment",commitmentId:commitment.id});}catch(err){setError(err instanceof Error?err.message:"No se pudo finalizar.");}}}>Finalizar suscripción</button>}{excess>0&&<p className="form-help">Excedente pendiente de devolución: <strong>{money(excess)}</strong></p>}
-      {linked.length?linked.map(t=><article className="commitment-due-card" key={t.id}><div className="commitment-due-body"><strong>{t.name}</strong><small>{t.date} · {t.commitmentLink!.refund?'Devolución':'Abono'}</small><strong>{money(t.commitmentLink!.minor)}</strong><button type="button" className="button secondary" onClick={()=>void saveLink(t.id,true)}>Desvincular</button></div></article>):<Empty title="Sin abonos registrados"/>}
-      <button type="button" className="button primary" onClick={()=>onNewMovement(false)}>Registrar abono</button>{excess>0&&<button type="button" className="button secondary" onClick={()=>onNewMovement(true)}>Registrar devolución</button>}
-      <label className="checkbox-label"><input type="checkbox" checked={refund} onChange={e=>{setRefund(e.target.checked);setMovementId('');}}/> Vincular una devolución</label>
-      <label>Movimiento existente<select value={movementId} onChange={e=>setMovementId(e.target.value)}><option value="">Seleccionar movimiento</option>{candidates.map(t=><option key={t.id} value={t.id}>{t.date} · {t.name} · {money(Math.abs(t.amount.minor))}</option>)}</select></label>{movementId&&<><label>Abono parcial (vacío = total)<AmountInput currency="CLP" value={minor} onValueChange={setMinor}/></label><button type="button" className="button secondary" onClick={()=>void saveLink(movementId)}>Vincular movimiento</button></>}{error&&<p role="alert" className="form-error">{error}</p>}
+    <section className="form-stack"><h3>Historial de abonos y devoluciones</h3>{excess>0&&<p className="form-help">Excedente pendiente de devolución: <strong>{money(excess)}</strong></p>}
+      {linked.length?linked.map(t=><article className="commitment-due-card" key={t.id}><div className="commitment-due-body"><strong>{t.name}</strong><small>{t.date} · {t.commitmentLink!.refund?'Devolución':'Abono'}</small><strong>{money(t.commitmentLink!.minor)}</strong></div></article>):<Empty title="Sin abonos registrados"/>}
+      <p className="form-help">Vincula o desvincula abonos y devoluciones desde Movimientos.</p>
     </section>
   </div>;
 }
 
 export function Commitments() {
-  const { data,setMovementDraft } = useData();
+  const { data,update } = useData();
   const [month, setMonth] = useState(currentMonth);
   const [direction, setDirection] = useState<'all' | 'payable' | 'receivable'>('all');
   const [categoryFilter,setCategoryFilter]=useState(ALL_COMMITMENTS);
@@ -170,7 +164,9 @@ export function Commitments() {
   const [selected, setSelected] = useState('');
   const [adding, setAdding] = useState(false);
   const [editing,setEditing]=useState<string>();
-  const [addingMovement,setAddingMovement]=useState(false);
+  const [deleting,setDeleting]=useState<string>();
+  const [deleteBusy,setDeleteBusy]=useState(false);
+  const [deleteError,setDeleteError]=useState('');
   const commitment = data.commitments.find(c=>c.id===selected);
   const allRows=commitmentListRows(data.commitments,data.categories,data.transactions,moneyDate());
   const allGroups=groupCommitmentRows(allRows);
@@ -179,7 +175,16 @@ export function Commitments() {
   const subGroups=allGroups.filter(g=>g.category&&(effectiveCategory===ALL_COMMITMENTS||g.category.id===effectiveCategory));
   const effectiveSubcategory=subGroups.some(g=>g.subgroups.some(s=>s.subcategory?.id===subcategoryFilter))?subcategoryFilter:ALL_COMMITMENTS;
   const rows=filterCommitmentRows(allRows,{direction,category:effectiveCategory,subcategory:effectiveSubcategory,status:statusFilter});
-  const groups=groupCommitmentRows(rows);
+  const periods=partitionCommitmentRows(rows,month);
+  const periodNames={month:"Compromisos del mes",overdue:"Pendientes anteriores y excedentes",undated:"Compromisos sin fecha límite",upcoming:"Próximos compromisos"};
+  const previous=periods.find(p=>p.period==='overdue')!.rows;
+  const renderGroups=(sectionRows:CommitmentPeriodRow[])=>sectionRows.length?groupCommitmentRows(sectionRows).map(g=><section className="commitment-category-section" key={g.category?.id??UNCATEGORIZED_COMMITMENTS}>
+    <CommitmentCategoryHeading category={g.category}/>
+    {g.subgroups.map(s=><div className="commitment-subcategory-section" key={s.subcategory?.id??UNCATEGORIZED_COMMITMENTS}>
+      {g.category&&<CommitmentCategoryHeading category={s.subcategory} sub/>}
+      <div className="commitments-grid">{s.rows.map(row=><CommitmentCard key={row.commitment.id} row={row} card={data.products.find(p=>p.id===row.commitment.cardProductId)} onClick={()=>setSelected(row.commitment.id)} onEdit={()=>setEditing(row.commitment.id)} onDelete={()=>{setDeleting(row.commitment.id);setDeleteError('');}}/>)}</div>
+    </div>)}
+  </section>):<div className="panel commitment-period-empty"><Empty title="No hay compromisos para estos filtros"/></div>;
   const summary=summarizeMonth({...data,commitments:rows.map(r=>r.commitment)},month);
   return <>
     <div className="page-heading"><div><h1>Compromisos<span className="accent-dot">.</span></h1><p>Conoce cuánto queda por pagar y cuánto queda por cobrar.</p></div><div className="heading-actions"><MonthPicker month={month} onChange={setMonth}/><button className="button primary" onClick={() => setAdding(true)}><Plus size={19}/> Nuevo compromiso</button></div></div>
@@ -191,18 +196,18 @@ export function Commitments() {
       <label>Estado<select value={statusFilter} onChange={e=>setStatusFilter(e.target.value as CommitmentStatusFilter)}><option value="all">Todos</option><option value="pending">Pendientes o próximos</option><option value="settled">Saldados</option><option value="excess">Con excedente</option></select></label>
       <button type="button" className="button secondary" onClick={()=>{setDirection('all');setCategoryFilter(ALL_COMMITMENTS);setSubcategoryFilter(ALL_COMMITMENTS);setStatusFilter('all');}}>Limpiar filtros</button>
     </div>
-    {groups.length?groups.map(g=><section className="commitment-category-section" key={g.category?.id??UNCATEGORIZED_COMMITMENTS}>
-      <CommitmentCategoryBar category={g.category}/>
-      {g.subgroups.map(s=><div className="commitment-subcategory-section" key={s.subcategory?.id??UNCATEGORIZED_COMMITMENTS}>
-        {g.category&&<CommitmentCategoryBar category={s.subcategory} sub/>}
-        <div className="commitments-grid">{s.rows.map(row=><CommitmentCard key={row.commitment.id} row={row} onClick={()=>setSelected(row.commitment.id)}/>)}</div>
-      </div>)}
-    </section>):<div className="panel"><Empty title="No hay compromisos para estos filtros"/></div>}
+    {periods.filter(p=>p.period!=='overdue').map(({period,rows:sectionRows})=><section className="commitment-period-section" key={period}>
+      <header className="commitment-period-heading"><h2>{periodNames[period]}</h2>{period==='month'&&<span>{monthLabel(month)}</span>}<span className="commitment-period-count">{sectionRows.length}</span></header>
+      {renderGroups(sectionRows)}
+      {period==='month'&&previous.length>0&&<section className="commitment-previous-section"><header className="commitment-period-heading"><h3>{periodNames.overdue}</h3><span className="commitment-period-count">{previous.length}</span></header>{renderGroups(previous)}</section>}
+    </section>)}
     {adding && <CommitmentForm onClose={() => setAdding(false)}/>}
     {editing&&data.commitments.some(c=>c.id===editing)&&<CommitmentForm key={editing} commitment={data.commitments.find(c=>c.id===editing)} onClose={()=>setEditing(undefined)}/>}
     {commitment && <SideDrawer title={commitment.name} onClose={() => setSelected('')}>
-      <CommitmentDetail key={commitment.id} commitment={commitment} onEdit={()=>{setEditing(commitment.id);setSelected('');}} onDeleted={()=>setSelected('')} onNewMovement={refund=>{const kind=((commitment.direction==='payable')!==refund)?'expense':'income';setMovementDraft({...newMovementDraft(data),kind,productId:defaultMovementProduct(data,kind),name:commitment.name,commitmentId:commitment.id,refund});setSelected('');setAddingMovement(true);}}/>
+      <CommitmentDetail key={commitment.id} commitment={commitment}/>
     </SideDrawer>}
-    {addingMovement&&<MovementForm onClose={()=>setAddingMovement(false)}/>}
+    {deleting&&<CenteredMovementDialog title="Eliminar compromiso" wide={false} onClose={()=>{setDeleting(undefined);setDeleteError('');}}>
+      {close=><><div className="movement-form-body form-stack"><strong>{data.commitments.find(c=>c.id===deleting)?.name}</strong><p>Se eliminarán sus vencimientos y vínculos. Los movimientos y saldos de tus cuentas se conservarán.</p>{deleteError&&<p className="form-error" role="alert">{deleteError}</p>}</div><footer className="movement-form-footer"><button type="button" className="button secondary" disabled={deleteBusy} onClick={()=>close()}>Cancelar</button><button type="button" className="button primary commitment-delete-confirm-button" disabled={deleteBusy} onClick={async()=>{setDeleteBusy(true);try{await update({kind:'delete-commitment',commitmentId:deleting});if(selected===deleting)setSelected('');close();}catch(err){setDeleteError(err instanceof Error?err.message:'No se pudo eliminar.');}finally{setDeleteBusy(false);}}}>{deleteBusy?'Eliminando…':'Eliminar compromiso'}</button></footer></>}
+    </CenteredMovementDialog>}
   </>;
 }

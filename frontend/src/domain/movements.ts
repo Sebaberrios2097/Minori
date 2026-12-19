@@ -1,4 +1,4 @@
-import type { Currency, FinancialData, FinancialProduct, Transaction, TransactionKind } from './models';
+import type { Currency, FinancialData, FinancialProduct, Transaction, TransactionKind, CommitmentLink } from './models';
 import { isAssignableCategory } from './categories.ts';
 import { isCommitmentDate } from './commitments.ts';
 import { currencyFactors, isInternalTransfer, isSupportedProduct, moneyDate, spendable } from './finance.ts';
@@ -46,6 +46,8 @@ export interface MovementEdit {
   note?: string;
   categoryId?: string;
   financial?: { date:string; minor:number; kind:MovementKind; productId:string; destinationId?:string };
+  updateCommitmentLink?: boolean;
+  commitmentLink?: CommitmentLink;
 }
 
 /** Imported financial facts and unpaired/internal or installment records cannot be rebooked manually. */
@@ -101,9 +103,14 @@ export function buildMovementEdit(data:FinancialData,id:string,edit:MovementEdit
       after=[{...after[0],kind:financial.kind,productId:source.id,date:financial.date,amount:{currency,minor:financial.kind==='expense'?-financial.minor:financial.minor}}];
     }
   }
+  if(edit.updateCommitmentLink)after=after.map(m=>m.id===id?{...m,commitmentLink:edit.commitmentLink}:m);
   for(const m of after){
     const usage=m.kind==='card-payment'?'transfer':m.kind;
     if(!isAssignableCategory(data.categories,m.categoryId,usage))throw new Error('Selecciona una subcategoría compatible con el movimiento.');
+    if(m.commitmentLink){
+      const l=m.commitmentLink,c=data.commitments.find(c=>c.id===l.commitmentId);
+      if(!c||c.currency!==m.amount.currency||m.kind!==((c.direction==='payable')!==l.refund?'expense':'income')||!Number.isSafeInteger(l.minor)||l.minor<=0||l.minor>Math.abs(m.amount.minor))throw new Error('El vínculo no es compatible con el movimiento.');
+    }
   }
   return {before,after};
 }

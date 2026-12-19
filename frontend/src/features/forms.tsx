@@ -35,6 +35,8 @@ export function CommitmentForm({ onClose, commitment }: { onClose: () => void; c
   const [count, setCount] = useState(String(initial?.end.kind==='count'?initial.end.count:3));
   const [endDate, setEndDate] = useState(initial?.end.kind==='date'?initial.end.date:'');
   const [category, setCategory] = useState(commitment?.categoryId??'');
+  const [cardProductId,setCardProductId]=useState(commitment?.cardProductId??'');
+  const cards=data.products.filter(p=>p.active&&p.type==='credit-card'&&p.creditBalances.some(b=>b.currency==='CLP'));
   const [categoryOpen, setCategoryOpen] = useState(false);
   const [description, setDescription] = useState(commitment?.description??'');
   const [error, setError] = useState('');
@@ -62,7 +64,7 @@ export function CommitmentForm({ onClose, commitment }: { onClose: () => void; c
       const dueItems=locked&&commitment?commitment.dueItems.map(i=>({...i,paidMinor:0})):dates.map(dueDate=>({id:commitment?.dueItems.find(i=>i.date===dueDate)?.id??(type==='balance'&&commitment?.type==='balance'?commitment.dueItems[0]?.id:undefined)??id(),date:dueDate,amountMinor:Number(amount),paidMinor:0}));
       const c: Commitment = {
         id: commitment?.id??id(), name: name.trim(), description: description.trim() || undefined, direction,
-        categoryId: category || undefined, currency: 'CLP', type, schedule,
+        categoryId: category || undefined, cardProductId:cardProductId||undefined, currency: 'CLP', type, schedule,
         dueItems,
       };
       await update({kind:commitment?'update-commitment':'create-commitment',commitment:c});
@@ -77,6 +79,7 @@ export function CommitmentForm({ onClose, commitment }: { onClose: () => void; c
       <div className="movement-category-field"><span className="movement-field-heading">Categoría</span><CategoryPill categories={data.categories} id={category} onClick={()=>setCategoryOpen(open=>!open)} expanded={categoryOpen}/>
         {categoryOpen&&<CategoryChooser categories={data.categories} usage={direction==='payable'?'expense':'income'} value={category} onChange={value=>{setCategory(value);setCategoryOpen(false);}}/>}
       </div>
+      <label>Tarjeta de crédito (opcional)<select value={cardProductId} onChange={e=>setCardProductId(e.target.value)}><option value="">Sin tarjeta asociada</option>{cards.map(p=><option key={p.id} value={p.id}>{p.alias??p.name}{p.last4?' · •••• '+p.last4:''}</option>)}</select></label>
       {locked?<section className="commitment-schedule-fields"><h3>Plan de suscripción</h3><p>{clp(Number(amount))} · {frequencyLabel(initial!.frequency)} · Desde {shortDate(initial!.firstDate)}</p><p className="form-help">La suscripción ya comenzó, finalizó o tiene abonos. Puedes editar sus datos generales; para cambiar condiciones futuras, finaliza esta recurrencia y crea otra.</p></section>:<>
       <label>Modalidad de pago<select value={type} onChange={e => { setType(e.target.value as Commitment['type']); if(e.target.value!=='recurring'&&endKind==='indefinite')setEndKind('count'); setError(''); }}>
         <option value="balance">Saldo único (sin repetición)</option>
@@ -105,6 +108,7 @@ export function CommitmentForm({ onClose, commitment }: { onClose: () => void; c
       <label className="commitment-notes">Notas (opcional)<textarea rows={3} value={description} onChange={e=>setDescription(e.target.value)} maxLength={200}/></label>
       {!commitment&&!repeated && amountValid(amount) && <p className="form-help">Pendiente inicial: {clp(Number(amount))}.</p>}
       {commitment&&linked&&<p className="form-help">Los abonos y devoluciones vinculados se conservan y el saldo pendiente se recalcula al guardar.</p>}
+      {commitment&&initial?.end.kind==='indefinite'&&!initial.end.date&&<button className="button secondary" type="button" onClick={async()=>{if(!window.confirm('¿Detener los vencimientos futuros de esta suscripción?'))return;try{await update({kind:'end-commitment',commitmentId:commitment.id});close();}catch(err){setError(err instanceof Error?err.message:'No se pudo finalizar.');}}}>Finalizar suscripción</button>}
       {error && <p className="form-error" role="alert">{error}</p>}
       </div><div className="movement-form-footer"><button type="button" className="button secondary" onClick={()=>close()}>Cancelar</button><button className="button primary">{commitment?'Guardar cambios':'Guardar compromiso'}</button></div>
     </form>}

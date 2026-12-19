@@ -1,5 +1,5 @@
 import type { Category, Commitment, DueItem, Transaction } from './models.ts';
-import { commitmentItemsThrough, futureCommitmentItems } from './commitments.ts';
+import { commitmentItemsThrough, futureCommitmentItems, commitmentMonthEnd } from './commitments.ts';
 
 export const ALL_COMMITMENTS=':all';
 export const UNCATEGORIZED_COMMITMENTS=':uncategorized';
@@ -35,12 +35,32 @@ export function filterCommitmentRows(rows:readonly CommitmentListRow[],filters:{
     &&(filters.subcategory===ALL_COMMITMENTS||row.subcategory?.id===filters.subcategory)
     &&(filters.status==='all'||(filters.status==='excess'?row.excess>0:filters.status==='pending'?row.pending>0||row.activeSubscription:row.pending===0&&!row.activeSubscription&&row.excess===0)));
 }
-type Subgroup={subcategory?:Category;rows:CommitmentListRow[]};
-export function groupCommitmentRows(rows:readonly CommitmentListRow[]){
-  const groups=new Map<string,{category?:Category;subgroups:Map<string,Subgroup>}>();
+export type CommitmentPeriod='month'|'overdue'|'undated'|'upcoming';
+export type CommitmentPeriodRow=CommitmentListRow&{period:CommitmentPeriod;periodItems:DueItem[]};
+
+/** One card per plan; monthly obligations take precedence over past and future periods. */
+export function partitionCommitmentRows(rows:readonly CommitmentListRow[],month:string){
+  const end=commitmentMonthEnd(month),start=month+'-01';
+  const sections:{period:CommitmentPeriod;rows:CommitmentPeriodRow[]}[]=(['month','overdue','undated','upcoming'] as const).map(period=>({period,rows:[]}));
+  for(const row of rows){
+    const items=commitmentItemsThrough(row.commitment,end);
+    const monthly=items.filter(i=>i.date!==null&&i.date>=start&&i.date<=end);
+    const earlier=items.filter(i=>i.date!==null&&i.date<start&&i.paidMinor<i.amountMinor);
+    const undated=items.filter(i=>i.date===null);
+    const future=futureCommitmentItems(row.commitment,end).sort((a,b)=>a.date!.localeCompare(b.date!));
+    const period:CommitmentPeriod|undefined=monthly.length?'month':earlier.length?'overdue':undated.length?'undated':future.length?'upcoming':row.excess>0?'overdue':undefined;
+    if(!period)continue;
+    const periodItems=period==='month'?monthly:period==='overdue'?earlier:period==='undated'?undated:future.slice(0,1);
+    sections.find(s=>s.period===period)!.rows.push({...row,period,periodItems});
+  }
+  return sections.map(s=>({...s,rows:s.rows.sort((a,b)=>(a.periodItems[0]?.date??'').localeCompare(b.periodItems[0]?.date??'')||a.commitment.name.localeCompare(b.commitment.name,'es-CL'))}));
+}
+type Subgroup<T extends CommitmentListRow>={subcategory?:Category;rows:T[]};
+export function groupCommitmentRows<T extends CommitmentListRow>(rows:readonly T[]){
+  const groups=new Map<string,{category?:Category;subgroups:Map<string,Subgroup<T>>}>();
   for(const row of rows){
     const key=row.category?.id??UNCATEGORIZED_COMMITMENTS;
-    const group=groups.get(key)??{category:row.category,subgroups:new Map<string,Subgroup>()};
+    const group=groups.get(key)??{category:row.category,subgroups:new Map<string,Subgroup<T>>()};
     const subkey=row.subcategory?.id??UNCATEGORIZED_COMMITMENTS;
     const sub=group.subgroups.get(subkey)??{subcategory:row.subcategory,rows:[]};
     sub.rows.push(row);group.subgroups.set(subkey,sub);groups.set(key,group);

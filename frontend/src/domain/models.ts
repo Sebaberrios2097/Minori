@@ -81,7 +81,7 @@ export interface CommitmentSchedule {
 }
 export interface Commitment {
   id: string; name: string; description?: string; direction: 'payable' | 'receivable';
-  categoryId?: string; currency: Currency; type: 'installments' | 'recurring' | 'balance'; schedule?: CommitmentSchedule; dueItems: DueItem[];
+  categoryId?: string; cardProductId?: string; currency: Currency; type: 'installments' | 'recurring' | 'balance'; schedule?: CommitmentSchedule; dueItems: DueItem[];
 }
 export interface FinancialData { defaultMovementProductId?: string; products: FinancialProduct[]; instruments: PaymentInstrument[]; transactions: Transaction[]; categories: Category[]; commitments: Commitment[]; }
 export interface UserProfile { id: string; name: string; email: string; initials: string; }

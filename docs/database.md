@@ -25,6 +25,7 @@ erDiagram
     categories o|--o{ categories : padre_hija
     categories o|--o{ transactions : clasifica
     categories o|--o{ commitments : clasifica
+    financial_products o|--o{ commitments : tarjeta_asociada
     commitments o|--o{ transactions : abono_o_devolucion
     transactions o|--o| transactions : contraparte
     commitments ||--o{ commitment_due_items : vencimientos
@@ -141,6 +142,7 @@ erDiagram
         uuid account_id PK, FK
         text id PK
         text category_id FK
+        text card_product_id FK
         text direction
         text currency
         text type
@@ -196,3 +198,5 @@ Las pruebas de migración usan únicamente datos ficticios y PostgreSQL descarta
 La migración `20261219170000_LinkedOverdrafts` admite saldos de depósito firmados en el rango exacto del contrato JSON. Restricciones diferidas al cierre de la transacción verifican existencia de una línea activa vinculada en la misma moneda y propietario. La reversión requiere que no queden saldos negativos. No se modifica el cupo registrado como consecuencia de un saldo de depósito negativo.
 
 La migración `20261219180000_CardStatuses` incorpora columnas opcionales `card_blocked` (boolean) y `card_delinquency` (text con valores permitidos) a financial_products, restringidas a tarjetas de crédito. Extiende las funciones relacionales de lectura/escritura con el mismo aislamiento por propietario; las tarjetas existentes conservan valores NULL (sin bloqueo informado, detección automática).
+
+- Migración 20261219190000_CommitmentCards: añade commitments.card_product_id (text, nullable) e índice por cuenta y tarjeta, con FK compuesta (account_id,card_product_id) a financial_products y validación de tipo/moneda en dominio. Los registros existentes conservan su información sin tarjeta asociada; las funciones de lectura y escritura incorporan cardProductId.

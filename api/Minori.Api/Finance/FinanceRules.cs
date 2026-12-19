@@ -146,7 +146,7 @@ public static partial class FinanceRules
         }
         // Commands do not replace existing movements or obligations with client snapshots.
         foreach(var t in d.Transactions)CategoryAllowed(d,t.CategoryId,t.Kind=="card-payment"?"transfer":t.Kind);
-        foreach(var c in d.Commitments)CategoryAllowed(d,c.CategoryId,c.Direction=="payable"?"expense":"income");
+        foreach(var c in d.Commitments){CategoryAllowed(d,c.CategoryId,c.Direction=="payable"?"expense":"income");ValidateCommitmentCard(c,d);}
         if(d.DefaultMovementProductId!=null)Require(Eligible(FindProduct(d,d.DefaultMovementProductId),"expense","CLP"),"Producto predeterminado incompatible.");
     }
 }

@@ -49,13 +49,13 @@ public record Frequency(int Every, string Unit);
 public record ScheduleEnd(string Kind, int? Count = null, string? Date = null);
 public record Schedule(string FirstDate, Frequency Frequency, ScheduleEnd End);
 public record Commitment(string Id, string Name, string Direction, string Currency, string Type, DueItem[] DueItems,
-    string? Description = null, string? CategoryId = null, Schedule? Schedule = null);
+    string? Description = null, string? CategoryId = null, Schedule? Schedule = null, string? CardProductId = null);
 public record Instrument(string Id, string ProductId, string Type, string Name, string? Last4 = null, string? Brand = null);
 public record FinancialData(Product[] Products, Instrument[] Instruments, Transaction[] Transactions, Category[] Categories, Commitment[] Commitments,
     string? DefaultMovementProductId = null);
 public record FinancialSnapshot(long Revision, FinancialData Data);
 public record FinancialEdit(string Date, long Minor, string Kind, string ProductId, string? DestinationId = null);
-public record MovementEdit(string Name, string? Note = null, string? CategoryId = null, FinancialEdit? Financial = null);
+public record MovementEdit(string Name, string? Note = null, string? CategoryId = null, FinancialEdit? Financial = null, bool UpdateCommitmentLink = false, CommitmentLink? CommitmentLink = null);
 public record FinanceCommand(long Revision, string Kind)
 {
     public Product? Product { get; init; }

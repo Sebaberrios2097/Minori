@@ -43,11 +43,13 @@ function MovementDetail({transaction:t,onSaved}:{transaction:Transaction;onSaved
   const destinations=data.products.filter(p=>p.id!==draft.productId&&isMovementProduct(p,'expense',t.amount.currency));
   const dirty=draft.note!==(t.note??'');
   const change=(changes:Partial<MovementDraft>)=>{setDraft(d=>({...d,...changes}));setSaved(false);setError('');};
-  const cancel=()=>{setDraft(detailDraft(data,t));setEditing(false);setCategoryOpen(false);setExpanded(null);setError('');setSaved(false);};
-  const startEdit=()=>{setDraft(d=>({...detailDraft(data,t),note:d.note}));setEditing(true);setSaved(false);requestAnimationFrame(()=>nameInput.current?.focus());};
+  const originalLink=()=>({commitmentId:t.commitmentLink?.commitmentId??'',linkedAmount:t.commitmentLink?String(t.commitmentLink.minor):'',refund:t.commitmentLink?.refund??false});
+  const cancel=()=>{setDraft(detailDraft(data,t));setLinkDraft(originalLink());setEditing(false);setCategoryOpen(false);setExpanded(null);setError('');setSaved(false);};
+  const startEdit=()=>{setDraft(d=>({...detailDraft(data,t),note:d.note}));setLinkDraft(originalLink());setEditing(true);setSaved(false);requestAnimationFrame(()=>nameInput.current?.focus());};
   const changeKind=(kind:MovementKind)=>{
     const eligible=data.products.filter(p=>isMovementProduct(p,kind,t.amount.currency));
     change({kind,category:'',productId:eligible.some(p=>p.id===draft.productId)?draft.productId:eligible[0]?.id??''});
+    setLinkDraft({commitmentId:'',linkedAmount:'',refund:false});
     setCategoryOpen(false);setExpanded(null);
   };
   const submit=async (event:FormEvent)=>{
@@ -57,6 +59,10 @@ function MovementDetail({transaction:t,onSaved}:{transaction:Transaction;onSaved
       const minor=parseMovementMinor(draft.amount,t.amount.currency);
       const before=detailDraft(data,t);
       if(draft.date!==before.date||minor!==Math.abs(t.amount.minor)||draft.kind!==before.kind||draft.productId!==before.productId||draft.toId!==before.toId)patch.financial={date:draft.date,minor,kind:draft.kind,productId:draft.productId,destinationId:draft.toId};
+    }
+    if(editing&&!context.internal&&t.amount.currency==='CLP'){
+      patch.updateCommitmentLink=true;
+      patch.commitmentLink=linkDraft.commitmentId?{commitmentId:linkDraft.commitmentId,minor:Number(linkDraft.linkedAmount||patch.financial?.minor||Math.abs(t.amount.minor)),refund:linkDraft.refund}:undefined;
     }
     try{
       const next=await update({kind:'edit-movement',movementId:t.id,edit:patch});
@@ -101,7 +107,7 @@ function MovementDetail({transaction:t,onSaved}:{transaction:Transaction;onSaved
     <section className="movement-detail-info"><h3>Información del movimiento</h3><dl>{details.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></section>
     {!editing&&product?.balanceReferenceDate===t.date&&<ReferenceField product={product} date={t.date} included={t.includedOnReferenceDate} onChange={includedOnReferenceDate=>void saveFlow({kind:'reference-inclusion',movementId:t.id,includedOnReferenceDate})}/>}
     {!editing&&t.installmentPlan&&<section className="movement-detail-section form-stack"><h3>Plan de cuotas</h3><InstallmentFields count={planDraft.installmentCount} paid={planDraft.paidCount} financed={planDraft.financed} first={planDraft.firstPaymentDate} amount={Math.abs(t.amount.minor)} onChange={patch=>setPlanDraft(old=>({...old,...patch}))}/><button type="button" className="button secondary" onClick={()=>void saveFlow({kind:'update-installments',movementId:t.id,installmentPlan:{totalCount:Number(planDraft.installmentCount),paidCount:Number(planDraft.paidCount),financedMinor:Number(planDraft.financed||Math.abs(t.amount.minor)),firstPaymentDate:planDraft.firstPaymentDate}})}>Guardar plan de cuotas</button></section>}
-    {!editing&&!context.internal&&t.amount.currency==='CLP'&&<section className="movement-detail-section form-stack"><h3>Compromiso asociado</h3><LinkFields data={data} kind={t.kind} value={linkDraft.commitmentId} amount={linkDraft.linkedAmount} refund={linkDraft.refund} onChange={patch=>setLinkDraft(old=>({...old,...patch}))}/><button type="button" className="button secondary" onClick={()=>void saveFlow({kind:'link-movement',movementId:t.id,link:linkDraft.commitmentId?{commitmentId:linkDraft.commitmentId,minor:Number(linkDraft.linkedAmount||Math.abs(t.amount.minor)),refund:linkDraft.refund}:undefined})}>Guardar vínculo</button></section>}
+    {!context.internal&&t.amount.currency==='CLP'&&<section className="movement-detail-section form-stack"><h3>Compromiso asociado</h3>{editing?<LinkFields data={data} kind={draft.kind} value={linkDraft.commitmentId} amount={linkDraft.linkedAmount} refund={linkDraft.refund} onChange={patch=>setLinkDraft(old=>({...old,...patch}))}/>:t.commitmentLink?<p>{data.commitments.find(c=>c.id===t.commitmentLink!.commitmentId)?.name??'Compromiso'} · {t.commitmentLink.refund?'Devolución':'Abono'} {clp(t.commitmentLink.minor)}</p>:<p className="muted-text">Sin compromiso asociado</p>}</section>}
     </div></div>
     {(editing||dirty||error)&&<footer className="movement-detail-actions">{error&&<p className="form-error" role="alert">{error}</p>}<div><button type="button" className="button secondary" onClick={cancel}>Cancelar</button><button type="submit" className="button primary"><Check size={16}/> {editing?'Guardar cambios':'Guardar nota'}</button></div></footer>}
   </form>;

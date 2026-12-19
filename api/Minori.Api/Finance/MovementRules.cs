@@ -124,6 +124,7 @@ public static partial class FinanceRules
             }
         }
         after=after.Select(m=>before.Any(b=>b.Id==m.Id&&(b.Date!=m.Date||b.ProductId!=m.ProductId))?m with{IncludedOnReferenceDate=null}:m).ToArray();
+        if(edit.UpdateCommitmentLink)after=after.Select(m=>m.Id==id?m with{CommitmentLink=edit.CommitmentLink}:m).ToArray();
         foreach(var m in after)ValidateTransaction(m,d);
         var replacements=after.ToDictionary(t=>t.Id);
         return ApplyDeltas(d,before,after) with {Transactions=d.Transactions.Select(t=>replacements.GetValueOrDefault(t.Id,t)).ToArray()};
