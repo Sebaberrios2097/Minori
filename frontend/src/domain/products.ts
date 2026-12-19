@@ -102,6 +102,13 @@ export function parseProductAmount(raw:string,currency:Currency,field:string):nu
   return Number(minor);
 }
 
+export function parseDepositBalance(raw:string,currency:Currency):number {
+  const value=raw.trim();
+  return value.startsWith('-')?-parseProductAmount(value.slice(1),currency,'Saldo'):parseProductAmount(value,currency,'Saldo');
+}
+export function hasLinkedLine(data:FinancialData,account:FinancialProduct) {
+  return account.type==='depositary'&&data.products.some(p=>p.active&&p.type==='credit-line'&&p.linkedDepositAccountId===account.id&&p.creditBalances.some(b=>b.currency===account.availableBalance?.currency));
+}
 export function newProductDraft(product?:FinancialProduct,initialType:ProductType='depositary'):ProductDraft {
   return {
     type:product?.type??initialType,accountKind:product?.accountKind??'checking',name:product?.name??'',alias:product?.alias??'',institutionName:product?.institutionName??'',institutionCode:product?.institutionCode,last4:product?.last4??'',cardBrand:product?.cardBrand??'UNKNOWN',
@@ -160,6 +167,7 @@ function validateCredit(product:FinancialProduct) {
 }
 export function validateProductLinks(data:FinancialData) {
   for(const product of data.products){
+    if((product.availableBalance?.minor??0)<0&&!hasLinkedLine(data,product))throw new Error("Solo una cuenta de depósito con línea de crédito vinculada puede tener saldo negativo.");
     if(!product.linkedDepositAccountId)continue;
     if(product.type!=='credit-line'||!data.products.some(p=>p.id===product.linkedDepositAccountId&&p.id!==product.id&&p.type==='depositary'&&p.active))throw new Error('La línea de crédito solo puede vincularse a una cuenta de depósito activa de este perfil.');
   }
@@ -189,16 +197,19 @@ export function validateProductChanges(data:FinancialData,previous:FinancialData
       if(p.type!=='credit-card'&&(p.billingMode||p.paymentMode||p.lastBillingDate||p.nextBillingDate||p.paymentDueDate||p.nextPaymentDueDate||p.billingDay!==undefined||p.paymentDay!==undefined||p.statementAmounts?.length||p.statementHistory?.length))throw new Error('La facturación solo corresponde a tarjetas de crédito.');
       validateStatementHistory(p);
       if(isCreditProduct(p))validateCredit(p);
-      else if(p.creditBalances.length||!p.availableBalance||!Object.hasOwn(currencyFactors,p.availableBalance.currency)||!safeNonnegative(p.availableBalance.minor))throw new Error('El saldo debe ser un monto válido y no puede incluir cupo de crédito.');
+      else if(p.creditBalances.length||!p.availableBalance||!Object.hasOwn(currencyFactors,p.availableBalance.currency)||!Number.isSafeInteger(p.availableBalance.minor))throw new Error('El saldo debe ser un monto válido y no puede incluir cupo de crédito.');
     }
   }
 }
 /** Edit the recorded balance/cup snapshot, not historical movements or inferred bank statements. */
-export function saveManualProduct(data:FinancialData,draft:ProductDraft,id:string,editing:boolean):FinancialData {
+export function saveManualProduct(data:FinancialData,draft:ProductDraft,id:string,editing:boolean,linkedLine?:FinancialProduct):FinancialData {
   const existing=data.products.find(p=>p.id===id);
   if(editing?(!existing||!existing.active||existing.source!=='manual'):!!existing)throw new Error('El producto no está disponible para esta operación.');
   if(editing&&existing!.type!==draft.type)throw new Error('El tipo de producto no se puede cambiar.');
   if(!editing&&!['depositary','credit-card','credit-line','other'].includes(draft.type))throw new Error('Este producto no se puede crear manualmente.');
+  if(!editing&&draft.type==='credit-line')throw new Error('Agrega la línea de crédito desde su cuenta de depósito.');
+  if(existing?.type==='credit-line'&&existing.linkedDepositAccountId&&draft.linkedDepositAccountId!==existing.linkedDepositAccountId)throw new Error('La línea debe permanecer vinculada a su cuenta de depósito.');
+  if(linkedLine&&(draft.type!=='depositary'||linkedLine.type!=='credit-line'||linkedLine.linkedDepositAccountId!==id))throw new Error('La línea debe pertenecer a la cuenta de depósito que se está guardando.');
   const credit=isCreditProduct(draft);
   const billingDay=draft.type==='credit-card'&&draft.billingDay!==''?Number(draft.billingDay):undefined;
   const paymentDay=draft.type==='credit-card'&&draft.paymentDay!==''?Number(draft.paymentDay):undefined;
@@ -220,7 +231,7 @@ export function saveManualProduct(data:FinancialData,draft:ProductDraft,id:strin
     country:'CL',type:draft.type,accountKind:draft.type==='depositary'?draft.accountKind:undefined,last4:existing?.systemManaged?undefined:draft.last4.trim()||undefined,
     cardBrand:draft.type==='credit-card'&&draft.cardBrand!=='UNKNOWN'?draft.cardBrand:undefined,
     linkedDepositAccountId:draft.type==='credit-line'?draft.linkedDepositAccountId||undefined:undefined,
-    availableBalance:credit?undefined:existing?.systemManaged?existing.availableBalance:{currency:existing?.availableBalance?.currency??'CLP',minor:parseProductAmount(draft.balance,existing?.availableBalance?.currency??'CLP','Saldo')},
+    availableBalance:credit?undefined:existing?.systemManaged?existing.availableBalance:{currency:existing?.availableBalance?.currency??'CLP',minor:draft.type==='depositary'?parseDepositBalance(draft.balance,existing?.availableBalance?.currency??'CLP'):parseProductAmount(draft.balance,existing?.availableBalance?.currency??'CLP','Saldo')},
     creditBalances:balances,source:'manual',active:true,appearance,
     billingDay,paymentDay,billingMode:draft.type==='credit-card'?draft.billingMode:undefined,paymentMode:draft.type==='credit-card'?draft.paymentMode:undefined,
     nextBillingDate:draft.type==='credit-card'?draft.nextBillingDate||undefined:undefined,lastBillingDate:draft.type==='credit-card'?draft.lastBillingDate||undefined:undefined,paymentDueDate:draft.type==='credit-card'?draft.paymentDueDate||undefined:undefined,
@@ -229,6 +240,7 @@ export function saveManualProduct(data:FinancialData,draft:ProductDraft,id:strin
   };
   if(!editing&&!product.creditBalances.some(b=>b.currency==='CLP')&&credit)throw new Error('Define el cupo nacional en CLP.');
   const next={...data,products:editing?data.products.map(p=>p.id===id?product:p):[...data.products,product]};
-  validateProductChanges(next,data);
-  return next;
+  const combined=linkedLine?{...next,products:[...next.products,linkedLine]}:next;
+  validateProductChanges(combined,data);
+  return combined;
 }

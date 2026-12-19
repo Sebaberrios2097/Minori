@@ -69,13 +69,22 @@ public static partial class FinanceRules
                 {
                     var balance=Need(p.AvailableBalance);
                     var next=(BigInteger)balance.Minor+delta;
-                    Require(balance.Currency==currency&&next>=0&&next<=MaxMinor,"No hay saldo disponible para este movimiento.");
+                    Require(balance.Currency==currency&&next>=-MaxMinor&&next<=MaxMinor&&(next>=0||HasLinkedCredit(p,d,currency)),"No hay saldo disponible para este movimiento.");
                     p=p with{AvailableBalance=balance with{Minor=(long)next}};
                 }
             }
             return p;
         }).ToArray();
-        return d with {Products=products};
+        var updated=d with {Products=products};
+        foreach(var p in products.Where(p=>p.Active&&p.Type=="depositary"&&p.AvailableBalance?.Minor<0))
+        {
+            var balance=p.AvailableBalance!;
+            var old=FindProduct(d,p.Id);
+            var beforeCombined=(BigInteger)old.AvailableBalance!.Minor+LinkedAvailable(old,d,balance.Currency);
+            var afterCombined=(BigInteger)balance.Minor+LinkedAvailable(p,updated,balance.Currency);
+            Require(afterCombined>=BigInteger.Min(0,beforeCombined),"El movimiento supera el saldo y la línea de crédito disponibles de la cuenta.");
+        }
+        return updated;
     }
     static FinancialData CreateMovement(FinancialData d,Transaction[] entries)
     {

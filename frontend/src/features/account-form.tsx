@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowLeftRight, Check, ChevronLeft, ChevronRight, CreditCard, Landmark, Palette, PencilLine, Wallet, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, CreditCard, Landmark, Palette, PencilLine, Wallet, X } from 'lucide-react';
 import { useData } from '../app/providers';
 import { ProductCard, SideDrawer } from '../components/ui';
 import type { CloseDialog } from '../components/modal-dialog';
@@ -10,20 +10,19 @@ import { productAppearanceProps } from '../components/product-appearance';
 import { formatMoney, productLabel, moneyDate } from '../domain/finance';
 import { isCommitmentDate } from '../domain/commitments';
 import { hasCardSchedule } from '../domain/card-schedule';
-import { accountKinds, availableCredit, cardBrands, cardPatterns, cardVisual, creditExcess, isCreditProduct, newProductDraft, parseProductAmount, productPalettes, saveManualProduct, setDraftInternational, type CreditDraft, type ProductDraft } from '../domain/products';
+import { accountKinds, availableCredit, cardBrands, cardPatterns, cardVisual, creditExcess, isCreditProduct, newProductDraft, parseDepositBalance, parseProductAmount, productPalettes, saveManualProduct, setDraftInternational, type CreditDraft, type ProductDraft } from '../domain/products';
 import type { AccountKind, CardPattern, Currency, FinancialProduct, ProductAppearance, ProductType } from '../domain/models';
 
 const types = [
   {type:'depositary',label:'Cuenta de depósito',icon:Landmark},
   {type:'credit-card',label:'Tarjeta de crédito',icon:CreditCard},
-  {type:'credit-line',label:'Línea de crédito',icon:ArrowLeftRight},
   {type:'other',label:'Otro producto',icon:Wallet},
 ] as const;
 const monthlyDayOptions=[{value:'',label:'Sin configurar'},...Array.from({length:31},(_,i)=>({value:String(i+1),label:'Día '+(i+1)}))];
-export function AmountRow({label,value,onChange,currency,placeholder='0',optional=false}: {label:string;value:string;onChange:(value:string)=>void;currency:Currency;placeholder?:string;optional?:boolean}) {
+export function AmountRow({label,value,onChange,currency,placeholder='0',optional=false,allowNegative=false}: {label:string;value:string;onChange:(value:string)=>void;currency:Currency;placeholder?:string;optional?:boolean;allowNegative?:boolean}) {
   return <label className="product-editor-row amount-editor-row">
     <span>{label}{optional&&<small> (opcional)</small>}</span>
-    <span className="inline-amount"><AmountInput aria-label={label+' '+currency} currency={currency} value={value} onValueChange={onChange} placeholder={placeholder} required={!optional}/><small>{currency}</small></span>
+    <span className="inline-amount"><AmountInput aria-label={label+' '+currency} currency={currency} allowNegative={allowNegative} value={value} onValueChange={onChange} placeholder={placeholder} required={!optional}/><small>{currency}</small></span>
   </label>;
 }
 export function DateRow({label,value,onChange,required=false}: {label:string;value:string;onChange:(value:string)=>void;required?:boolean}) {
@@ -146,19 +145,25 @@ function AppearanceEditor({appearance,onChange,preview}: {appearance?:ProductApp
   </EditorSection>;
 }
 
-export function AccountForm({ onClose, product, initialType='depositary' }: { onClose:()=>void; product?:FinancialProduct; initialType?:ProductType }) {
+export function AccountForm({ onClose, product, initialType='depositary',initialAddLine=false }: { onClose:()=>void; product?:FinancialProduct; initialType?:ProductType;initialAddLine?:boolean }) {
   const { data, update }=useData();
   const [draft,setDraft]=useState(()=>newProductDraft(product,initialType));
   const [reconcile,setReconcile]=useState(false);
+  const [addLine,setAddLine]=useState(initialAddLine);
+  const [lineName,setLineName]=useState("");
+  const [lineCredit,setLineCredit]=useState<CreditDraft>({currency:"CLP",limit:"",used:"0",billed:"",minimum:""});
   const [referenceDate,setReferenceDate]=useState(()=>product?.balanceReferenceDate??moneyDate());
   const [error,setError]=useState('');
   const credit=isCreditProduct(draft),card=draft.type==='credit-card',cash=draft.type==='cash';
   const change=(patch:Partial<ProductDraft>)=>{setDraft(d=>({...d,...patch}));setError('');};
   const changeCredit=(currency:Currency,patch:Partial<CreditDraft>)=>{setDraft(d=>({...d,credits:d.credits.map(b=>b.currency===currency?{...b,...patch}:b)}));setError('');};
-  const changeType=(type:ProductType)=>{setDraft(d=>({...newProductDraft(undefined,type),name:d.name,alias:d.alias,institutionName:d.institutionName,institutionCode:d.institutionCode,last4:d.last4,appearance:d.appearance}));setError('');};
+  const changeType=(type:ProductType)=>{setAddLine(false);setDraft(d=>({...newProductDraft(undefined,type),name:d.name,alias:d.alias,institutionName:d.institutionName,institutionCode:d.institutionCode,last4:d.last4,appearance:d.appearance}));setError('');};
   const depositAccounts=data.products.filter(p=>p.active&&p.type==='depositary');
   const balanceCurrency=product?.availableBalance?.currency??'CLP';
-  const previewMinor=safeMinor(draft.balance,balanceCurrency);
+  const deposit=draft.type==='depositary';
+  const linkedLines=data.products.filter(p=>p.active&&p.type==='credit-line'&&p.linkedDepositAccountId===product?.id&&!!product);
+  const mayOverdraft=deposit&&(addLine||linkedLines.some(p=>p.creditBalances.some(b=>b.currency===balanceCurrency)));
+  let previewMinor:number|undefined;try{previewMinor=deposit?parseDepositBalance(draft.balance,balanceCurrency):parseProductAmount(draft.balance,balanceCurrency,'Saldo');}catch{}
   const preview:FinancialProduct={
     id:'preview',name:draft.name.trim()||'Nombre del producto',alias:draft.alias.trim()||undefined,institutionName:draft.institutionName.trim()||undefined,
     country:'CL',type:draft.type,accountKind:draft.accountKind,cardBrand:card?draft.cardBrand:undefined,last4:draft.last4||undefined,
@@ -172,12 +177,18 @@ export function AccountForm({ onClose, product, initialType='depositary' }: { on
   const linked=depositAccounts.find(p=>p.id===draft.linkedDepositAccountId);
   const submit=async (e:FormEvent,close:CloseDialog)=>{
     e.preventDefault();
-    try{const id=product?.id??crypto.randomUUID(); const prepared=saveManualProduct(data,draft,id,!!product).products.find(p=>p.id===id)!;
+    try{const id=product?.id??crypto.randomUUID();
+      let linkedLine:FinancialProduct|undefined;
+      if(deposit&&addLine){
+        const limit=parseProductAmount(lineCredit.limit,"CLP","Cupo total"),used=parseProductAmount(lineCredit.used,"CLP","Cupo utilizado");
+        linkedLine={id:crypto.randomUUID(),name:lineName.trim()||("Línea de crédito · "+draft.name.trim()).slice(0,70),country:"CL",type:"credit-line",source:"manual",active:true,linkedDepositAccountId:id,institutionCode:draft.institutionCode,institutionName:draft.institutionName.trim()||undefined,creditBalances:[{currency:"CLP",limitMinor:limit,usedMinor:used,availableMinor:availableCredit(limit,used)}],balanceReferenceDate:product?moneyDate():referenceDate};
+      }
+      const prepared=saveManualProduct(data,draft,id,!!product,linkedLine).products.find(p=>p.id===id)!;
       if(!product||reconcile){if(!isCommitmentDate(referenceDate)||referenceDate>moneyDate())throw new Error('Selecciona una fecha de referencia válida, hasta hoy.');prepared.balanceReferenceDate=referenceDate;}
       else prepared.balanceReferenceDate=product.balanceReferenceDate;
       if(cash&&reconcile)prepared.availableBalance={currency:'CLP',minor:parseProductAmount(draft.balance,'CLP','Saldo')};
       if(product&&!reconcile&&(prepared.availableBalance?.minor!==product.availableBalance?.minor||prepared.creditBalances.some(b=>b.usedMinor!==(product.creditBalances.find(x=>x.currency===b.currency)?.usedMinor??0))))throw new Error('Activa Conciliar saldo para modificar el saldo o cupo utilizado.');
-      await update({kind:'save-product',product:prepared,reconcile});close();}
+      await update({kind:'save-product',product:prepared,reconcile,linkedLine});close();}
     catch(err){setError(err instanceof Error?err.message:'No se pudo guardar el producto.');}
   };
   return <SideDrawer title={product?'Editar producto financiero':'Agregar producto financiero'} onClose={onClose}>
@@ -197,17 +208,21 @@ export function AccountForm({ onClose, product, initialType='depositary' }: { on
       </EditorSection>
       {draft.type==='credit-line'&&<EditorSection title="Cuenta de depósito vinculada">
         <div className="linked-account-choices" role="group" aria-label="Cuenta de depósito vinculada">
-          <button type="button" aria-pressed={!draft.linkedDepositAccountId} onClick={()=>change({linkedDepositAccountId:''})}><span>Sin vincular</span>{!draft.linkedDepositAccountId&&<Check size={18}/>}</button>
-          {depositAccounts.map(account=><button key={account.id} type="button" aria-pressed={draft.linkedDepositAccountId===account.id} onClick={()=>change({linkedDepositAccountId:account.id})}><Landmark size={19}/><span><strong>{account.alias??account.name}</strong>{account.institutionName&&<small>{account.institutionName}</small>}</span>{draft.linkedDepositAccountId===account.id&&<Check size={18}/>}</button>)}
+          {depositAccounts.filter(account=>!product?.linkedDepositAccountId||account.id===product.linkedDepositAccountId).map(account=><button key={account.id} type="button" aria-pressed={draft.linkedDepositAccountId===account.id} onClick={()=>change({linkedDepositAccountId:account.id})}><Landmark size={19}/><span><strong>{account.alias??account.name}</strong>{account.institutionName&&<small>{account.institutionName}</small>}</span>{draft.linkedDepositAccountId===account.id&&<Check size={18}/>}</button>)}
         </div>
         {!depositAccounts.length&&<p className="form-help">Agrega una cuenta de depósito para poder vincularla.</p>}
         <p className="form-help">La vinculación no suma el cupo a tu saldo ni realiza pagos automáticamente.</p>
+      </EditorSection>}
+      {deposit&&<EditorSection title="Líneas de crédito">
+        {linkedLines.map(line=><div className="product-editor-row" key={line.id}><span>{line.alias??line.name}</span><strong>{formatMoney({currency:"CLP",minor:line.creditBalances.find(b=>b.currency==="CLP")?.availableMinor??0})}</strong></div>)}
+        <label className="checkbox-label"><input type="checkbox" checked={addLine} onChange={e=>{setAddLine(e.target.checked);setError("");}}/> Agregar línea de crédito vinculada</label>
+        {addLine&&<><label>Nombre (opcional)<input maxLength={70} value={lineName} onChange={e=>setLineName(e.target.value)} placeholder="Línea de crédito"/></label><CreditEditor value={lineCredit} onChange={patch=>setLineCredit(c=>({...c,...patch}))}/><p className="form-help">Se guardará junto con esta cuenta. El cupo informado no cambia automáticamente cuando el saldo de la cuenta es negativo.</p></>}
       </EditorSection>}
       {credit?<EditorSection title="Cupos">
         {draft.credits.map(b=><CreditEditor key={b.currency} value={b} onChange={patch=>changeCredit(b.currency,patch)}/>)}
         {card&&<label className="checkbox-label international-toggle"><input type="checkbox" checked={draft.credits.some(b=>b.currency==='USD')} onChange={e=>{setDraft(d=>setDraftInternational(d,e.target.checked));setError('');}}/> Tiene cupo internacional (USD)</label>}
         {product&&<p className="form-help">Los cupos se actualizan con los movimientos; corregirlos aquí cambia los valores actuales, no el historial.</p>}
-      </EditorSection>:<EditorSection title="Saldo"><div className="product-editor-fields"><AmountRow label={product?'Saldo actual':'Saldo inicial'} currency={balanceCurrency} value={draft.balance} onChange={balance=>{change({balance});if(product){setReconcile(true);setReferenceDate(moneyDate());}}}/></div>{product&&<p className="form-help">Editar el saldo corrige el valor actual sin agregar movimientos históricos.</p>}</EditorSection>}
+      </EditorSection>:<EditorSection title="Saldo"><div className="product-editor-fields"><AmountRow label={product?'Saldo actual':'Saldo inicial'} currency={balanceCurrency} allowNegative={mayOverdraft} value={draft.balance} onChange={balance=>{change({balance});if(product){setReconcile(true);setReferenceDate(moneyDate());}}}/>{mayOverdraft&&<label className="checkbox-label"><input type="checkbox" checked={draft.balance.startsWith('-')} onChange={e=>{change({balance:e.target.checked?'-'+(draft.balance.replace(/^-/,'')||'0'):draft.balance.replace(/^-/,'')});if(product){setReconcile(true);setReferenceDate(moneyDate());}}}/> Saldo negativo</label>}</div>{product&&<p className="form-help">Editar el saldo corrige el valor actual sin agregar movimientos históricos.</p>}</EditorSection>}
       <EditorSection title="Fecha de referencia del saldo">
         {product&&<label className="checkbox-label"><input type="checkbox" checked={reconcile} onChange={e=>{setReconcile(e.target.checked);setReferenceDate(e.target.checked?moneyDate():product.balanceReferenceDate??moneyDate());}}/> Conciliar saldo o cupo utilizado</label>}
         {(!product||reconcile)?<><DateRow label="Saldo observado al" value={referenceDate} onChange={setReferenceDate} required/><p className="form-help">Los movimientos anteriores ya están incluidos. Los del mismo día se pueden marcar individualmente. Al conciliar, los movimientos registrados hasta la referencia se consideran incluidos.</p></>:<p className="form-help">{product?.balanceReferenceDate??'Sin referencia; concilia para registrar movimientos históricos sin duplicar el saldo.'}</p>}

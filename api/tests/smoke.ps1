@@ -84,6 +84,15 @@ try {
     if ($reloaded.data.commitments[0].schedule.end.kind -ne 'indefinite') { throw 'Recurring schedule not persisted.' }
     $reloaded = Call POST /finance/commands $a 200 @{revision=$reloaded.revision;kind='end-commitment';commitmentId=$subscription.id} $ownerA
     if (!$reloaded.data.commitments[0].schedule.end.date) { throw 'Subscription stop not persisted.' }
+    $deposit = @{id="deposit-$id";name='Cuenta ficticia';country='CL';type='depositary';source='manual';active=$true;availableBalance=@{currency='CLP';minor=0};creditBalances=@()}
+    $line = @{id="line-$id";name='Linea ficticia';country='CL';type='credit-line';source='manual';active=$true;linkedDepositAccountId=$deposit.id;creditBalances=@(@{currency='CLP';limitMinor=50000;usedMinor=0;availableMinor=50000})}
+    $reloaded = Call POST /finance/commands $a 200 @{revision=$reloaded.revision;kind='save-product';product=$deposit;linkedLine=$line} $ownerA
+    $overdraft = @{id="overdraft-$id";productId=$deposit.id;name='Gasto ficticio';description='Gasto ficticio';amount=@{currency='CLP';minor=-40000};date='2026-12-19';kind='expense';source='manual'}
+    $reloaded = Call POST /finance/commands $a 200 @{revision=$reloaded.revision;kind='create-movement';transactions=@($overdraft)} $ownerA
+    $reloaded = Call GET /finance $a 200 $null $ownerA
+    if (($reloaded.data.products | Where-Object id -eq $deposit.id).availableBalance.minor -ne -40000 -or ($reloaded.data.products | Where-Object id -eq $line.id).creditBalances[0].availableMinor -ne 50000) { throw 'Overdraft persistence incorrect.' }
+    $overdraft.id = "excess-$id"; $overdraft.amount.minor = -10001
+    $null = Call POST /finance/commands $a 400 @{revision=$reloaded.revision;kind='create-movement';transactions=@($overdraft)} $ownerA
     $reset = Call POST /finance/commands $a 200 @{revision=$reloaded.revision;kind='reset'} $ownerA
     if ($reset.data.transactions.Count -ne 0 -or $reset.data.products[0].availableBalance.minor -ne 0) { throw 'Reset failed.' }
     $null = Call DELETE /account $a 400 @{password="wrong-password-123"} $ownerA

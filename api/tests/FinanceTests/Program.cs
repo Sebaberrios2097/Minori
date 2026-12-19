@@ -117,4 +117,23 @@ Check(d.Commitments.Single(c=>c.Id=="subscription").DueItems.Length>=2,"Indefini
 var countBefore=d.Commitments.Single(c=>c.Id=="subscription").DueItems.Length;
 d=Apply(new(0,"end-commitment"){CommitmentId="subscription"});
 Check(d.Commitments.Single(c=>c.Id=="subscription").Schedule!.End.Date!=null&&d.Commitments.Single(c=>c.Id=="subscription").DueItems.Length==countBefore,"Ending recurrence preserves existing obligations");
+using(var db=new MinoriDb(new DbContextOptionsBuilder<MinoriDb>().UseNpgsql("Host=localhost;Database=synthetic;Username=synthetic;Password=synthetic").Options))
+{
+    Check(db.Database.GetMigrations().Contains("20261219170000_LinkedOverdrafts"),"Overdraft migration discoverable");
+    var sql=db.GetService<IMigrator>().GenerateScript("20261219160000_FlexibleSchedules","20261219170000_LinkedOverdrafts");
+    Check(sql.Contains("ck_overdraft_balance")&&sql.Contains("DEFERRABLE INITIALLY DEFERRED"),"Overdraft migration generates deferred constraints");
+}
+var overdraftAccount=new Product("overdraft","Cuenta ficticia","CL","depositary","manual",true,[]){AvailableBalance=new("CLP",0)};
+var overdraftLine=new Product("overdraft-line","Línea ficticia","CL","credit-line","manual",true,[new("CLP",50000,0,50000)]){LinkedDepositAccountId=overdraftAccount.Id};
+Reject(()=>Apply(new(0,"save-product"){Product=overdraftAccount with{AvailableBalance=new("CLP",-1)}}),"Negative balance without line");
+Reject(()=>Apply(new(0,"save-product"){Product=overdraftLine}),"Standalone line forbidden");
+d=Apply(new(0,"save-product"){Product=overdraftAccount,LinkedLine=overdraftLine});
+var overdraftPurchase=new Transaction("overdraft-purchase",overdraftAccount.Id,"Gasto","Compra ficticia",new("CLP",-40000),"2026-12-19","expense","manual");
+d=Apply(new(0,"create-movement"){Transactions=[overdraftPurchase]});
+Check(d.Products.Single(p=>p.Id==overdraftAccount.Id).AvailableBalance!.Minor==-40000&&d.Products.Single(p=>p.Id==overdraftLine.Id).CreditBalances[0].AvailableMinor==50000,"Overdraft leaves bank line untouched");
+Reject(()=>Apply(new(0,"create-movement"){Transactions=[overdraftPurchase with{Id="over-limit",Amount=new("CLP",-10001)}]}),"Combined availability limit");
+Reject(()=>Apply(new(0,"create-movement"){Transactions=[overdraftPurchase with{Id="line-over-limit",ProductId=overdraftLine.Id,Amount=new("CLP",-10001)}]}),"Direct line use also respects combined availability");
+Reject(()=>Apply(new(0,"save-product"){Product=overdraftLine with{LinkedDepositAccountId=null}}),"Linked line cannot detach");
+d=Apply(new(0,"create-movement"){Transactions=[overdraftPurchase with{Id="remaining-limit",Amount=new("CLP",-10000)}]});
+Check(d.Products.Single(p=>p.Id==overdraftAccount.Id).AvailableBalance!.Minor==-50000,"Exact combined availability");
 Console.WriteLine($"{count} financial domain assertions passed.");

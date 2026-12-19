@@ -20,7 +20,7 @@ export const spendable = (product: FinancialProduct) => product.active && (produ
 export const isInternalTransfer = (transaction: Transaction) => transaction.kind === 'transfer' || transaction.kind === 'card-payment';
 export const currentAvailable = (data: FinancialData) => data.products.filter(spendable).reduce((sum, p) => sum + (p.availableBalance?.currency === 'CLP' ? p.availableBalance.minor : 0), 0);
 export function availableWithCreditLines(data:FinancialData) {
-  const safe=(n:bigint):number|null=>n>BigInt(Number.MAX_SAFE_INTEGER)?null:Number(n);
+  const safe=(n:bigint):number|null=>n>BigInt(Number.MAX_SAFE_INTEGER)||n<BigInt(Number.MIN_SAFE_INTEGER)?null:Number(n);
   const real=data.products.filter(spendable).reduce((sum,p)=>sum+BigInt(p.availableBalance?.currency==='CLP'?p.availableBalance.minor:0),0n);
   const lines=data.products.filter(p=>p.active&&p.type==='credit-line');
   const credit=lines.reduce((sum,p)=>sum+BigInt(p.creditBalances.find(b=>b.currency==='CLP')?.availableMinor??0),0n);
@@ -60,7 +60,7 @@ export function financialProductSections(products: FinancialProduct[], showEmpty
   return ([
     { key: 'credit-card', title: 'Tarjetas de crédito', subtitle: 'Cupo disponible en tus tarjetas', products: groups.creditCards, empty: 'Sin tarjetas de crédito', addLabel: 'Agregar tarjeta de crédito' },
     { key: 'depositary', title: 'Cuentas de depósito', subtitle: 'Saldos de tus cuentas bancarias y billeteras digitales', products: groups.accounts, empty: 'Sin cuentas de depósito', addLabel: 'Agregar cuenta de depósito' },
-    { key: 'credit-line', title: 'Líneas de crédito', subtitle: 'Cupo disponible en tus líneas de crédito', products: groups.creditLines, empty: 'Sin líneas de crédito', addLabel: 'Agregar línea de crédito' },
+    { key: 'credit-line', title: 'Líneas de crédito', subtitle: 'Cupo disponible en tus líneas de crédito', products: groups.creditLines, empty: 'Sin líneas de crédito', addLabel: undefined },
     { key: 'cash', title: 'Efectivo', subtitle: 'Tu dinero físico', products: groups.cash, empty: 'Sin efectivo', addLabel: undefined },
     { key: 'other', title: 'Otros productos', subtitle: '', products: groups.other, empty: '', addLabel: 'Agregar otro producto' },
   ] as const).filter(group => group.products.length > 0 || (showEmpty && group.key !== 'other'));

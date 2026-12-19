@@ -84,7 +84,7 @@ public static partial class FinanceRules
     {
         var next=cmd.Kind switch
         {
-            "save-product" => SaveProduct(data,Need(cmd.Product),cmd.Reconcile),
+            "save-product" => SaveProductWithLine(data,Need(cmd.Product),cmd.Reconcile,cmd.LinkedLine),
             "default-product" => SetDefault(data,cmd.ProductId),
             "save-category" => SaveCategory(data,Need(cmd.Category)),
             "delete-category" => DeleteCategory(data,cmd.CategoryId),

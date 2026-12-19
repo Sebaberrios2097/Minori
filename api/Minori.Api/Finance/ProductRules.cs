@@ -1,10 +1,13 @@
 using System.Text.RegularExpressions;
 using System.Text.Json;
+using System.Numerics;
 
 namespace Minori.Api.Finance;
 
 public static partial class FinanceRules
 {
+    static bool HasLinkedCredit(Product account,FinancialData d,string currency) => account.Type=="depositary"&&d.Products.Any(p=>p.Active&&p.Type=="credit-line"&&p.LinkedDepositAccountId==account.Id&&p.CreditBalances.Any(b=>b.Currency==currency));
+    static BigInteger LinkedAvailable(Product account,FinancialData d,string currency) => d.Products.Where(p=>p.Active&&p.Type=="credit-line"&&p.LinkedDepositAccountId==account.Id).SelectMany(p=>p.CreditBalances).Where(b=>b.Currency==currency).Aggregate(BigInteger.Zero,(s,b)=>s+b.AvailableMinor);
     record Institution(string Code,string Name);
     static readonly Lazy<Dictionary<string,string>> InstitutionNames = new(LoadInstitutions);
     static Dictionary<string,string> LoadInstitutions()
@@ -39,7 +42,7 @@ public static partial class FinanceRules
             Require(p.AvailableBalance==null&&p.CreditBalances!.Length>0&&p.CreditBalances.Length<=3&&p.CreditBalances.Select(b=>b.Currency).Distinct().Count()==p.CreditBalances.Length,"Define un cupo por moneda; el crédito no es saldo líquido.");
             foreach(var b in p.CreditBalances!)Require(Currencies.Contains(b.Currency)&&Nonnegative(b.LimitMinor)&&Nonnegative(b.UsedMinor)&&b.AvailableMinor==Math.Max(0,b.LimitMinor-b.UsedMinor),"Cupo inválido.");
         }
-        else Require(p.CreditBalances!.Length==0&&p.AvailableBalance!=null&&Currencies.Contains(p.AvailableBalance.Currency)&&Nonnegative(p.AvailableBalance.Minor),"Saldo de cuenta inválido.");
+        else Require(p.CreditBalances!.Length==0&&p.AvailableBalance!=null&&Currencies.Contains(p.AvailableBalance.Currency)&&p.AvailableBalance.Minor>=-MaxMinor&&p.AvailableBalance.Minor<=MaxMinor&&(p.AvailableBalance.Minor>=0||HasLinkedCredit(p,d,p.AvailableBalance.Currency)),"Solo una cuenta de depósito con línea de crédito vinculada puede tener saldo negativo.");
         if(p.LinkedDepositAccountId!=null)Require(p.Type=="credit-line"&&d.Products.Any(o=>o.Id==p.LinkedDepositAccountId&&o.Active&&o.Type=="depositary"),"La línea requiere una cuenta de depósito activa propia.");
         if(p.Type!="credit-card")Require(p.BillingMode==null&&p.PaymentMode==null&&p.BillingDay==null&&p.PaymentDay==null&&p.LastBillingDate==null&&p.NextBillingDate==null&&p.PaymentDueDate==null&&p.NextPaymentDueDate==null&&
             (p.StatementAmounts?.Length??0)==0&&(p.StatementHistory?.Length??0)==0,"La facturación solo corresponde a tarjetas.");
@@ -54,9 +57,18 @@ public static partial class FinanceRules
             foreach(var s in p.StatementHistory??[]){ValidateStatement(Need(s));Require(p.LastBillingDate!=null&&string.CompareOrdinal(s.BillingDate,p.LastBillingDate)<0&&dates.Add(s.BillingDate),"Cierres anteriores duplicados o inválidos.");}
         }
     }
-    static FinancialData SaveProduct(FinancialData d,Product p,bool reconcile)
+    static FinancialData SaveProductWithLine(FinancialData d,Product p,bool reconcile,Product? line)
     {
-        ValidateProduct(p,d);
+        if(line==null)return SaveProduct(d,p,reconcile);
+        Require(p.Type=="depositary"&&line.Type=="credit-line"&&line.LinkedDepositAccountId==p.Id&&line.Id!=p.Id&&!d.Products.Any(x=>x.Id==line.Id),"La línea nueva debe pertenecer a la cuenta de depósito que se está guardando.");
+        ValidateProduct(line,d with{Products=[..d.Products,p]});
+        // Validate the negative opening balance against the line being created in the same command.
+        var updated=SaveProduct(d,p,reconcile,validationData:d with{Products=[..d.Products,line]});
+        return SaveProduct(updated,line,false,allowCreateLine:true);
+    }
+    static FinancialData SaveProduct(FinancialData d,Product p,bool reconcile,bool allowCreateLine=false,FinancialData? validationData=null)
+    {
+        ValidateProduct(p,validationData??d);
         var old=d.Products.SingleOrDefault(x=>x.Id==p.Id);
         if(p.InstitutionCode!=null&&(p.InstitutionCode!=old?.InstitutionCode||p.InstitutionName!=old?.InstitutionName))
             Require(InstitutionNames.Value.TryGetValue(p.InstitutionCode,out var name)&&name==p.InstitutionName,"Selecciona una institución válida del catálogo.");
@@ -64,6 +76,7 @@ public static partial class FinanceRules
         if(old==null)
         {
             Require(p.Type!="cash"&&p.SystemManaged!=true,"El efectivo base es único.");
+            Require(p.Type!="credit-line"||allowCreateLine&&p.LinkedDepositAccountId!=null,"Agrega la línea de crédito desde su cuenta de depósito.");
             Require(!Credit(p)||p.CreditBalances.Any(b=>b.Currency=="CLP"),"Define el cupo nacional en CLP.");
             Require((p.StatementHistory?.Length??0)==0,"Registra el historial desde Facturación.");
         }
@@ -73,6 +86,7 @@ public static partial class FinanceRules
             if(old.BalanceReferenceDate!=null&&!reconcile)Require(Same(p.AvailableBalance,old.AvailableBalance)&&p.CreditBalances.All(b=>b.UsedMinor==(old.CreditBalances.SingleOrDefault(x=>x.Currency==b.Currency)?.UsedMinor??0)),"Confirma la conciliación para modificar el saldo o cupo utilizado.");
             if(reconcile)Require(p.BalanceReferenceDate!=null&&NotBefore(p.BalanceReferenceDate,old.BalanceReferenceDate)&&!d.Transactions.Any(t=>t.ProductId==p.Id&&string.CompareOrdinal(t.Date,p.BalanceReferenceDate)>0),"La referencia debe cubrir todos los movimientos registrados.");
             Require(old.Active&&p.Type==old.Type&&p.Source==old.Source&&p.SystemManaged==old.SystemManaged,"No se puede cambiar el tipo, origen o propiedad del producto.");
+            if(old.Type=="credit-line"&&old.LinkedDepositAccountId!=null)Require(p.LinkedDepositAccountId==old.LinkedDepositAccountId,"La línea debe permanecer vinculada a su cuenta de depósito.");
             Require(Same(old.StatementHistory,p.StatementHistory),"Edita los cierres desde Facturación.");
             if(old.Type=="cash")Require(p.Name==old.Name&&(reconcile||Same(p.AvailableBalance,old.AvailableBalance))&&p.InstitutionCode==null&&p.InstitutionName==null&&p.Last4==null,"El saldo y nombre del efectivo se conservan.");
             foreach(var b in old.CreditBalances)

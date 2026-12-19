@@ -57,6 +57,7 @@ public record MovementEdit(string Name, string? Note = null, string? CategoryId 
 public record FinanceCommand(long Revision, string Kind)
 {
     public Product? Product { get; init; }
+    public Product? LinkedLine { get; init; }
     public Category? Category { get; init; }
     public string? CategoryId { get; init; }
     public string? ProductId { get; init; }

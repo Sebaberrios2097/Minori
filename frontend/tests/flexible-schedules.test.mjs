@@ -15,6 +15,11 @@ test('saldo real más líneas CLP activas, excluye tarjetas y líneas inactivas'
   assert.deepEqual(availableWithCreditLines({products:products.slice(0,2)}),{real:300,credit:0,total:300,hasLines:false});
 });
 
+test('el sobregiro resta del disponible combinado sin modificar la línea',()=>{
+  const products=[{type:'depositary',active:true,availableBalance:{currency:'CLP',minor:-40000}},{type:'credit-line',active:true,creditBalances:[{currency:'CLP',availableMinor:50000}]}];
+  assert.deepEqual(availableWithCreditLines({products}),{real:-40000,credit:50000,total:10000,hasLines:true});
+});
+
 test('facturación variable inclusiva prioriza fechas informadas y pago exacto',()=>{
   const card={id:'card',type:'credit-card',active:true,billingMode:'variable',paymentMode:'business',billingDay:25,paymentDay:5,lastBillingDate:'2026-11-25',nextBillingDate:'2026-12-24',nextPaymentDueDate:'2027-01-07'};
   assert.deepEqual(scheduledCycle(card,'2026-12-24'),{start:'2026-11-26',end:'2026-12-24',closingDate:'2026-12-24'});

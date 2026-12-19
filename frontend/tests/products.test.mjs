@@ -8,24 +8,28 @@ import { cardVisual, cardTextColor, cardPatterns, creditExcess, newProductDraft,
 const owner='product-owner';
 const createDeposit=(data,id='deposit')=>saveManualProduct(data,{...newProductDraft(),name:'Cuenta ficticia',institutionName:'Institución ficticia',balance:'50000'},id,false);
 const lineDraft=()=>({...newProductDraft(undefined,'credit-line'),name:'Línea ficticia',linkedDepositAccountId:'deposit',credits:[{currency:'CLP',limit:'100000',used:'20000',billed:'',minimum:''}]});
+const addLine=(data,draft=lineDraft(),id='line')=>{const parent=data.products.find(p=>p.id===draft.linkedDepositAccountId);if(!parent?.active||parent.type!=='depositary')throw new Error('Se requiere cuenta de depósito activa');const credits=draft.credits.map(b=>({currency:b.currency,limitMinor:Number(b.limit),usedMinor:Number(b.used),availableMinor:Math.max(0,Number(b.limit)-Number(b.used))}));return saveManualProduct(data,newProductDraft(parent),parent.id,true,{id,name:draft.name,type:'credit-line',country:'CL',source:'manual',active:true,linkedDepositAccountId:parent.id,creditBalances:credits});};
 const cardDraft=()=>({...setDraftInternational(newProductDraft(undefined,'credit-card'),true),name:'Tarjeta ficticia',cardBrand:'VISA',last4:'0001',lastBillingDate:'2026-12-01',nextBillingDate:'2027-01-01',paymentDueDate:'2026-12-25',credits:[{currency:'CLP',limit:'100000',used:'20000',billed:'25000',minimum:'2500'},{currency:'USD',limit:'100.50',used:'20,10',billed:'21.35',minimum:'2.15'}],appearance:{backgroundColor:'#153F79',accentColor:'#58C6EA',pattern:'wave'}});
 
 test('línea asociada únicamente a un depósito del mismo perfil; el cupo nunca suma al saldo líquido',()=>{
   const data=createDeposit(emptyFinancialData(owner));
-  const next=saveManualProduct(data,lineDraft(),'line',false);
+  const next=addLine(data);
   const line=next.products.find(p=>p.id==='line');
   assert.equal(line.linkedDepositAccountId,'deposit');
   assert.equal(line.creditBalances[0].availableMinor,80000);
   assert.equal(currentAvailable(next),currentAvailable(data));
   assert.deepEqual(next.transactions,[]);
   assert.equal(next.products.find(p=>p.id==='deposit').availableBalance.minor,50000);
-  assert.throws(()=>saveManualProduct(data,{...lineDraft(),linkedDepositAccountId:'deposit-external'},'bad',false),/depósito activa/);
-  assert.throws(()=>saveManualProduct(data,{...lineDraft(),linkedDepositAccountId:data.products[0].id},'bad',false),/depósito activa/);
+  assert.throws(()=>addLine(data,{...lineDraft(),linkedDepositAccountId:'deposit-external'},'bad'),/depósito activa/);
+  assert.throws(()=>addLine(data,{...lineDraft(),linkedDepositAccountId:data.products[0].id},'bad'),/depósito activa/);
   const disabled={...data,products:data.products.map(p=>p.id==='deposit'?{...p,active:false}:p)};
-  assert.throws(()=>saveManualProduct(disabled,lineDraft(),'bad',false),/depósito activa/);
-  const unlinked=saveManualProduct(next,{...newProductDraft(line),linkedDepositAccountId:''},'line',true);
-  assert.equal(unlinked.products.find(p=>p.id==='line').linkedDepositAccountId,undefined);
-  assert.equal(currentAvailable(unlinked),50000);
+  assert.throws(()=>addLine(disabled,lineDraft(),'bad'),/depósito activa/);
+  assert.throws(()=>saveManualProduct(next,{...newProductDraft(line),linkedDepositAccountId:''},'line',true),/permanecer/);
+  assert.throws(()=>saveManualProduct(data,lineDraft(),'line',false),/desde su cuenta/);
+  const negative=saveManualProduct(next,{...newProductDraft(next.products.find(p=>p.id==='deposit')),balance:'-40000'},'deposit',true);
+  assert.equal(negative.products.find(p=>p.id==='deposit').availableBalance.minor,-40000);
+  assert.equal(negative.products.find(p=>p.id==='line').creditBalances[0].availableMinor,80000);
+  assert.throws(()=>saveManualProduct(data,{...newProductDraft(data.products.find(p=>p.id==='deposit')),balance:'-40000'},'deposit',true),/saldo negativo/);
 });
 test('montos de cupo, facturación y pago por moneda son exactos y no se mezclan ni crean movimientos',()=>{
   const original=createDeposit(emptyFinancialData(owner));
@@ -69,7 +73,7 @@ test('puede reducirse el límite por debajo del utilizado, incluso a cero, sin a
   const migrated=repo.load(owner); // Migrate older signed differences without losing debt.
   assert.deepEqual(migrated.products.find(p=>p.id==='card').creditBalances,zero.products.find(p=>p.id==='card').creditBalances);
   assert.deepEqual(migrated.transactions,zero.transactions);
-  const line=saveManualProduct(zero,{...lineDraft(),credits:[{currency:'CLP',limit:'9000',used:'12000',billed:'',minimum:''}]},'line',false).products.find(p=>p.id==='line');
+  const line=addLine(zero,{...lineDraft(),credits:[{currency:'CLP',limit:'9000',used:'12000',billed:'',minimum:''}]}).products.find(p=>p.id==='line');
   assert.equal(line.creditBalances[0].availableMinor,0);assert.equal(creditExcess(line.creditBalances[0]),3000);
 });
 test('pagos parciales y correcciones reducen el exceso; no se permite nuevo gasto sin cupo',()=>{
@@ -100,7 +104,7 @@ test('pagos parciales y correcciones reducen el exceso; no se permite nuevo gast
 });
 test('edición manual conserva ID, origen, historial y vínculos; no cambia efectivo base ni tipo',()=>{
   let data=createDeposit(emptyFinancialData(owner));
-  data=saveManualProduct(data,lineDraft(),'line',false);
+  data=addLine(data);
   data=saveManualProduct(data,cardDraft(),'card',false);
   data=applyTransactions(data,[{id:'tx',productId:'card',name:'Compra ficticia',description:'Prueba',source:'manual',kind:'expense',date:'2026-12-10',amount:{currency:'CLP',minor:-500}}]);
   const card=data.products.find(p=>p.id==='card');
@@ -122,7 +126,7 @@ test('repositorio persiste vínculo, tarjeta, diseño y estrella de una cuenta s
   const repo=createFinancialRepository(()=>({getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)}));
   const original=repo.reset(owner);
   let data=createDeposit(original);
-  data=saveManualProduct(data,lineDraft(),'line',false);
+  data=addLine(data);
   const card=cardDraft();
   data=saveManualProduct(data,card,'card',false);
   data=setDefaultMovementProduct(data,'card');

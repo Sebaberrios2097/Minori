@@ -13,7 +13,7 @@ export type AccountInfo = { profile: UserProfile; createdAt: string };
 export type AccountSession = { session: Session; user: UserProfile };
 export type FinancialSnapshot = { revision: number; data: FinancialData };
 export type FinanceCommand =
-  | { kind: 'save-product'; product: FinancialProduct; reconcile?:boolean }
+  | { kind: 'save-product'; product: FinancialProduct; reconcile?:boolean; linkedLine?:FinancialProduct }
   | { kind: 'default-product'; productId: string }
   | { kind: 'save-category'; category: Category }
   | { kind: 'delete-category'; categoryId: string }

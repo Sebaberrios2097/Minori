@@ -29,6 +29,7 @@ function ProductDetail({ product }: { product: FinancialProduct }) {
   const [search, setSearch] = useState('');
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [addingLine,setAddingLine]=useState(false);
   const nextClose=upcomingCardClose(product);
   const nextPayment=expectedCardPayment(product);
   const linkedDeposit=data.products.find(p=>p.active&&p.id===product.linkedDepositAccountId);
@@ -56,10 +57,10 @@ function ProductDetail({ product }: { product: FinancialProduct }) {
         {(product.statementAmounts??[]).map(a=><Fragment key={a.currency}><dt>Monto facturado · {a.currency}</dt><dd>{formatMoney({minor:a.billedMinor,currency:a.currency})}</dd>{a.minimumPaymentMinor!==undefined&&<><dt>Pago mínimo · {a.currency}</dt><dd>{formatMoney({minor:a.minimumPaymentMinor,currency:a.currency})}</dd></>}</Fragment>)}
       </dl><p className="form-help">Las fechas estimadas se calculan según el calendario mensual; los montos facturados son los estados de cuenta informados, no deuda pendiente calculada.</p><Link to="/tarjetas" className="text-link">Ver estados de cuenta <ArrowUpRight size={14}/></Link></div>}
       {product.observedAt&&<p className="muted-text">Última observación: {new Date(product.observedAt).toLocaleString('es-CL')}</p>}
-      {(linkedDeposit||linkedLines.length>0)&&<div className="linked-products-detail"><h3>{linkedDeposit?'Cuenta de depósito vinculada':'Líneas de crédito vinculadas'}</h3>
+      {(linkedDeposit||product.type==='depositary')&&<div className="linked-products-detail"><h3>{linkedDeposit?'Cuenta de depósito vinculada':'Líneas de crédito vinculadas'}</h3>
         {linkedDeposit&&<Link className="linked-product-row" to={productPath(linkedDeposit.id)}><Landmark size={18}/><strong>{linkedDeposit.alias??linkedDeposit.name}</strong><ArrowUpRight size={16}/></Link>}
         {linkedLines.map(line=><Link className="linked-product-row" to={productPath(line.id)} key={line.id}><CreditCard size={18}/><span><strong>{line.alias??line.name}</strong>{line.creditBalances.map(b=><small key={b.currency}>Cupo disponible {formatMoney({minor:availableCredit(b.limitMinor,b.usedMinor),currency:b.currency})}</small>)}</span><ArrowUpRight size={16}/></Link>)}
-        <p className="form-help">El saldo de la cuenta y los cupos vinculados se mantienen separados.</p>
+        <p className="form-help">El saldo de la cuenta y los cupos informados se mantienen separados.</p>{product.type==="depositary"&&linkedLines.some(l=>l.creditBalances.some(b=>b.currency===currency))&&<p><strong>Disponible combinado: </strong>{money((product.availableBalance?.currency===currency?product.availableBalance.minor:0)+linkedLines.reduce((sum,line)=>sum+(line.creditBalances.find(b=>b.currency===currency)?.availableMinor??0),0))}</p>}{product.type==="depositary"&&product.source==="manual"&&<button className="button secondary" type="button" onClick={()=>setAddingLine(true)}><Plus size={16}/> Agregar línea de crédito</button>}
       </div>}
       {debit.map(d => <div className="instrument" key={d.id}><CreditCard size={18}/><span>{d.name}{d.last4 && ` · •••• ${d.last4}`}</span><small>Débito</small></div>)}
       {product.systemManaged && <p className="form-help">El efectivo no puede eliminarse ni desactivarse.</p>}</section>
@@ -73,5 +74,6 @@ function ProductDetail({ product }: { product: FinancialProduct }) {
       <section className="panel records-panel"><SectionTitle title="Movimientos de la cuenta" subtitle={`${activity.records.length} registros en ${currency}`}/><label className="search-field"><Search size={17}/><input aria-label="Buscar movimientos de esta cuenta" placeholder="Buscar en esta cuenta" value={search} onChange={e => setSearch(e.target.value)}/></label><TransactionList compact transactions={records} categories={data.categories} products={data.products}/></section></div>
     {adding && <MovementForm initialProductId={product.id} onClose={() => setAdding(false)}/>}
     {editing&&<AccountForm product={product} onClose={()=>setEditing(false)}/> }
+    {addingLine&&<AccountForm product={product} initialAddLine onClose={()=>setAddingLine(false)}/>}
   </>;
 }

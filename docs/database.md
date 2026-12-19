@@ -192,3 +192,5 @@ El diagrama muestra los atributos principales; el DDL completo está en [`Normal
 3. Verificar la salud y los conteos. La migración descendente reconstruye el JSONB a partir de las filas antes de eliminar el nuevo esquema; requiere detener la versión nueva. Preferir la restauración verificada si una operación falla.
 
 Las pruebas de migración usan únicamente datos ficticios y PostgreSQL descartable: aplicar migraciones hasta `ProductionLegalAcceptance`, ejecutar `api/tests/finance-migration-fixture.sql`, aplicar `NormalizeFinance`, ejecutar `api/tests/finance-relational-assertions.sql`; posteriormente revertir/reaplicar y ejecutar el smoke API. Nunca ejecutar esos fixtures en Railway.
+
+La migración `20261219170000_LinkedOverdrafts` admite saldos de depósito firmados en el rango exacto del contrato JSON. Restricciones diferidas al cierre de la transacción verifican existencia de una línea activa vinculada en la misma moneda y propietario. La reversión requiere que no queden saldos negativos. No se modifica el cupo registrado como consecuencia de un saldo de depósito negativo.
