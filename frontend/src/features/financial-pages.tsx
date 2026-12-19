@@ -11,6 +11,7 @@ import type { Commitment, DueItem, ProductType } from '../domain/models';
 import { MovementForm } from './movement-editor';
 import { newMovementDraft, defaultMovementProduct } from '../domain/movements';
 import { AmountInput } from '../components/amount-input';
+import { carouselEdges } from '../domain/carousel';
 
 
 export function Accounts() {
@@ -23,8 +24,7 @@ export function Accounts() {
   return <>
     <div className="page-heading"><div><h1>Cuentas y tarjetas<span className="accent-dot">.</span></h1><p>Administra tus productos sin mezclar dinero y cupo de crédito.</p></div><button className="button primary" onClick={() => setAdding('depositary')}><Plus size={19}/> Agregar producto</button></div>
     {sections.map(s => <section className="account-group" key={s.key}>
-      <SectionTitle title={s.title} subtitle={s.subtitle}/>
-      <ProductStrip title={s.title}>
+      <ProductStrip title={s.title} subtitle={s.subtitle}>
         {s.products.map(p => <ManagedProductCard key={p.id} product={p}/>)}
         {s.addLabel ? <button type="button" className="product-card product-add-card" onClick={() => setAdding(s.key)}>
           <Plus size={32} aria-hidden="true"/><span>{s.addLabel}</span>
@@ -34,11 +34,34 @@ export function Accounts() {
     {adding && <AccountForm initialType={adding} onClose={() => setAdding(null)}/>}
   </>;
 }
-function ProductStrip({title,children}:{title:string;children:ReactNode}) {
+function ProductStrip({title,subtitle,children}:{title:string;subtitle:string;children:ReactNode}) {
   const ref=useRef<HTMLDivElement>(null),[edges,setEdges]=useState({left:false,right:false});
-  useEffect(()=>{const el=ref.current;if(!el)return;const sync=()=>setEdges({left:el.scrollLeft>2,right:el.scrollLeft+el.clientWidth<el.scrollWidth-2});const observer=new ResizeObserver(sync);observer.observe(el);el.addEventListener('scroll',sync);sync();return()=>{observer.disconnect();el.removeEventListener('scroll',sync);};},[children]);
-  const step=(direction:number)=>ref.current?.scrollBy({left:direction*((ref.current.querySelector<HTMLElement>('.product-card-shell,.product-add-card')?.offsetWidth??ref.current.clientWidth)+16),behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});
-  return <div className="product-strip-wrap"><div className="products-grid products-carousel" ref={ref} tabIndex={0} aria-label={title}>{children}</div>{edges.left&&<button className="icon-button strip-arrow strip-prev" type="button" aria-label={'Ver anteriores: '+title} onClick={()=>step(-1)}><ChevronLeft/></button>}{edges.right&&<button className="icon-button strip-arrow strip-next" type="button" aria-label={'Ver más: '+title} onClick={()=>step(1)}><ChevronRight/></button>}</div>;
+  useEffect(()=>{
+    const el=ref.current;if(!el)return;
+    const sync=()=>{
+      // scroll snap may move by the start padding even before the first card is hidden.
+      const startOffset=parseFloat(getComputedStyle(el).paddingInlineStart)||0;
+      const next=carouselEdges(el.scrollLeft,el.clientWidth,el.scrollWidth,startOffset);
+      setEdges(old=>old.left===next.left&&old.right===next.right?old:next);
+    };
+    const observer=new ResizeObserver(sync);observer.observe(el);
+    for(const child of Array.from(el.children))observer.observe(child);
+    el.addEventListener('scroll',sync,{passive:true});sync();
+    return()=>{observer.disconnect();el.removeEventListener('scroll',sync);};
+  },[children]);
+  const step=(direction:number)=>{
+    const el=ref.current;if(!el)return;
+    const card=el.querySelector<HTMLElement>('.product-card-shell,.product-add-card');
+    const gap=parseFloat(getComputedStyle(el).columnGap)||0;
+    el.scrollBy({left:direction*((card?.offsetWidth??el.clientWidth)+gap),behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});
+  };
+  return <div className="product-strip-wrap">
+    <SectionTitle title={title} subtitle={subtitle} action={(edges.left||edges.right)&&<div className="product-strip-controls" role="group" aria-label={'Navegación de '+title}>
+      {edges.left&&<button className="icon-button strip-arrow strip-prev" type="button" aria-label={'Ver anteriores: '+title} onClick={()=>step(-1)}><ChevronLeft size={20}/></button>}
+      {edges.right&&<button className="icon-button strip-arrow strip-next" type="button" aria-label={'Ver más: '+title} onClick={()=>step(1)}><ChevronRight size={20}/></button>}
+    </div>}/>
+    <div className="products-grid products-carousel" ref={ref} tabIndex={0} aria-label={title}>{children}</div>
+  </div>;
 }
 export { Movements } from './movements';
 function CommitmentCard({ commitment: c, items, undated = false, excess = false, onClick }: { commitment: Commitment; items: DueItem[]; undated?: boolean; excess?:boolean; onClick: () => void }) {
