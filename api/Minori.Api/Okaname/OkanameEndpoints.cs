@@ -43,6 +43,9 @@ public static class OkanameEndpoints
             }
             return Results.Ok(new { plan.Products, plan.Movements, plan.NewProducts, plan.LinkedProducts, plan.NewMovements,
                 plan.LinkedMovements, plan.Statements, source.HasBillingAccess, source.ArtworkUnavailable, source.OmittedMovements,
+                cardsWithoutArtwork = source.Products.Count(p => p.Type == "credit-card" && p.ArtworkUrl is null),
+                artworkOriginsConfigured = options.AllowedImageOrigins.Length > 0,
+                artworkLinkConfigured = options.LinkTokens.Any(token => OkanameOptions.ValidKey(token, "link_token_")),
                 applied, ready = plan.Data != null });
         }
         catch (FinanceException ex) { return Results.Problem(statusCode:400, detail:ex.Message); }

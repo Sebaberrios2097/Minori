@@ -322,6 +322,18 @@ var manualCard = new Product("manual-card", "Tarjeta manual", "CL", "credit-card
 var manualExpense = new Transaction("manual-expense", manualCard.Id, "Compra ficticia", "Compra ficticia", new("CLP", -15000), "2026-12-18", "expense", "manual");
 var bare = d with { Commitments = [] };
 var withManual = bare with { Products = [cash, manualCard], Transactions = [manualExpense] };
+var manualDesign = new Appearance("#463078");
+Check(FinanceRules.Apply(withManual, owner, new(0, "save-product") { Product = manualCard with { Appearance = manualDesign } })
+        .Products.Single(p => p.Id == manualCard.Id).Appearance == manualDesign,
+    "A manually created card can be customized");
+Reject(() => FinanceRules.Apply(brought.Data, owner, new(0, "save-product")
+    { Product = broughtCard with { Source = "manual", OkanameKey = null, ObservedAt = null, ArtworkUrl = null, Appearance = manualDesign } }),
+    "An imported card cannot be customized by submitting it as manual");
+var withoutArt = FinanceRules.ReconcileOkaname(bare, owner, "live", Snapshot([feedCard with { ArtworkUrl = null }], [])).Data!;
+var artworkOnly = FinanceRules.ReconcileOkaname(withoutArt, owner, "live", Snapshot([feedCard with { ObservedAt = observedAt.AddDays(-1), Balances = [] }], [])).Data!;
+Check(artworkOnly.Products.Single(p => p.Id == broughtCard.Id) is { ArtworkUrl: "https://assets.example.invalid/card.png" } recovered
+    && recovered.ObservedAt == observedAt && recovered.CreditBalances.Single().AvailableMinor == 400000,
+    "The linked artwork can fill a missing image without replacing a newer balance observation");
 var adopted = FinanceRules.ReconcileOkaname(withManual, owner, "live", Snapshot([feedCard], [feedExpense]));
 Check(adopted.Data != null && (adopted.LinkedProducts, adopted.NewProducts, adopted.LinkedMovements, adopted.NewMovements) == (1, 0, 1, 0)
     && adopted.Data!.Products.Single(p => p.Id == manualCard.Id) is { Source: "okaname", OkanameKey: "okaname-live-card-okaname", Name: "Tarjeta manual", BillingDay: 5 } reused

@@ -145,7 +145,9 @@ public static partial class FinanceRules
     {
         Require(source.Type is "depositary" or "credit-card" or "credit-line" && (old == null || old.Type == source.Type),
             "Okaname informó un tipo de producto incompatible.");
-        if (old?.ObservedAt > source.ObservedAt) return old;
+        // Artwork is retrieved separately from the balance observation. An older balance can still supply missing art.
+        if (old?.ObservedAt > source.ObservedAt)
+            return source.Type == "credit-card" && old.ArtworkUrl is null ? old with { ArtworkUrl = source.ArtworkUrl } : old;
         var result = old ?? new Product(id, ShortText(source.Name,70), "CL", source.Type,"okaname",true,[]);
         var updated = result with { Source = "okaname", OkanameKey = key, ObservedAt = source.ObservedAt,
             InstitutionName = result.InstitutionName ?? ShortText(source.Institution,60), Last4 = result.Last4 ?? source.Last4,

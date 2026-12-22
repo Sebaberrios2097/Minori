@@ -1,9 +1,9 @@
 import type { CSSProperties } from 'react';
-import type { ProductAppearance } from '../domain/models';
+import type { FinancialProduct } from '../domain/models';
 import { cardVisual } from '../domain/products';
 
-export function productAppearanceProps(appearance?: ProductAppearance) {
-  const visual=cardVisual(appearance);
+export function productAppearanceProps(product: Pick<FinancialProduct, 'source' | 'appearance'>) {
+  const visual=cardVisual(product.source === 'manual' ? product.appearance : undefined);
   if(!visual)return {className:'',style:undefined};
   return {
     className:' has-product-design design-'+visual.pattern,

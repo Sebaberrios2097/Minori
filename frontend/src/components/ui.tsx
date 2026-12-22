@@ -79,7 +79,7 @@ export function ProductCard({ product, onClick, onEdit, onDefault, selected = fa
   const Icon = product.type === 'credit-card' ? CreditCard : product.type === 'credit-line' ? ArrowLeftRight : product.type === 'cash' ? Wallet : Landmark;
   const variant = product.type === 'credit-card' ? 'product-card--credit' : product.type === 'credit-line' ? 'product-card--line' : '';
   const label = isCredit ? credit?.currency === 'CLP' ? 'Cupo nacional disponible' : credit ? `Cupo disponible en ${credit.currency}` : 'Cupo disponible' : 'Saldo disponible';
-  const appearance=productAppearanceProps(product.appearance);
+  const appearance=productAppearanceProps(product);
   const name=product.alias || product.name || 'Nombre del producto';
   const actions=!!(onEdit||onDefault);
   const cardClass=`product-card ${variant}${appearance.className}${actions?' has-card-actions':''}`;

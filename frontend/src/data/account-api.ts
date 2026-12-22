@@ -78,7 +78,8 @@ export type OkanameState = { available: false } | { available: true; environment
 export type OkanameDecision = { id: string; label: string; options: { id: string; label: string }[] };
 export type OkanameReconciliation = { products: OkanameDecision[]; movements: OkanameDecision[]; newProducts: number;
   linkedProducts: number; newMovements: number; linkedMovements: number; statements: number; hasBillingAccess: boolean;
-  artworkUnavailable: boolean; omittedMovements: number; applied: boolean; ready: boolean };
+  artworkUnavailable: boolean; cardsWithoutArtwork: number; artworkOriginsConfigured: boolean; artworkLinkConfigured: boolean;
+  omittedMovements: number; applied: boolean; ready: boolean };
 export const okanameApi = {
   refresh: (owner: string) => request<OkanameState>('/okaname/refresh', 'POST', undefined, owner),
   reconcile: (owner: string, revision: number, snapshotAt: string, products: Record<string,string>, movements: Record<string,string>) =>

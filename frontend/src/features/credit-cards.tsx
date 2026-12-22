@@ -6,6 +6,7 @@ import { useData } from '../app/providers';
 import { Empty, MonthPicker, SideDrawer } from '../components/ui';
 import type { CloseDialog } from '../components/modal-dialog';
 import { InlineSelect } from '../components/inline-select';
+import { OkanameCardArtwork } from '../components/okaname-card-artwork';
 import { productAppearanceProps } from '../components/product-appearance';
 import { currentMonth, dateLabel, formatMoney, moneyDate, productPath } from '../domain/finance';
 import { isCommitmentDate } from '../domain/commitments';
@@ -21,8 +22,8 @@ const cardSubtitle=(product:FinancialProduct)=>[product.institutionName,product.
 const fullDate=(date?:string)=>isCommitmentDate(date)?`${dateLabel(date)} ${date.slice(0,4)}`:'Sin informar';
 
 function CardThumb({product}:{product:FinancialProduct}){
-  const appearance=productAppearanceProps(product.appearance);
-  return <span className={`shortcut-icon credit-card statement-thumb${appearance.className}`} style={appearance.style} aria-hidden="true"><CreditCard size={19} strokeWidth={1.8}/></span>;
+  const appearance=productAppearanceProps(product);
+  return <OkanameCardArtwork product={product} fallback={<span className={`shortcut-icon credit-card statement-thumb${appearance.className}`} style={appearance.style} aria-hidden="true"><CreditCard size={19} strokeWidth={1.8}/></span>}/>;
 }
 
 function BillingSummary({rows,currency,currencies,onCurrency,excluded,onToggle,products}:{rows:StatementRow[];currency:Currency;currencies:Currency[];onCurrency:(value:Currency)=>void;excluded:Set<string>;onToggle:(id:string)=>void;products:FinancialProduct[]}){

@@ -100,7 +100,7 @@ function PatternCarousel({appearance,selected,onChange}: {appearance:ProductAppe
       if(buttons[next])reveal(event.currentTarget,buttons[next]);
     }}>
       {cardPatterns.map(p=>{
-        const visual=productAppearanceProps({...appearance,pattern:p.key});
+        const visual=productAppearanceProps({source:'manual',appearance:{...appearance,pattern:p.key}});
         const isSelected=selected===p.key;
         return <button key={p.key} type="button" aria-pressed={isSelected} onClick={()=>onChange(p.key)}>
           <span className={'design-pattern-swatch payment-product-face'+visual.className} style={visual.style} aria-hidden="true"/>

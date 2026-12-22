@@ -65,6 +65,10 @@ export function OkanameImport() {
       <p>Okaname actualizado en Minori. {result.newProducts} productos nuevos, {result.linkedProducts} vinculados, {result.newMovements} movimientos nuevos y {result.linkedMovements} conciliados. {result.statements} cierres recibidos.</p>
       {!result.hasBillingAccess && <p>Para incorporar estados de cuenta detallados, habilita el vínculo del conector de Okaname.</p>}
       {result.artworkUnavailable && <p>Algunos datos del vínculo, como imágenes o estados de cuenta, quedaron pendientes.</p>}
+      {result.cardsWithoutArtwork > 0 && <p>Minori no obtuvo el diseño para {result.cardsWithoutArtwork} {result.cardsWithoutArtwork === 1 ? 'tarjeta' : 'tarjetas'} en esta lectura.
+        {!result.artworkLinkConfigured && ' El arte individual se obtiene con un vínculo del conector de Okaname.'}
+        {!result.artworkOriginsConfigured && ' Falta autorizar el origen de las imágenes en Minori.'}
+      </p>}
       {result.omittedMovements > 0 && <p>{result.omittedMovements} movimientos quedaron fuera por tipo de producto, moneda o monto.</p>}
     </div>}
     {review && <SideDrawer title="Conciliar datos de Okaname" onClose={() => { if (!busy) setReview(undefined); }}>

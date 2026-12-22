@@ -139,8 +139,8 @@ public sealed class OkanameClient(HttpClient http, IOptions<OkanameOptions> conf
         var last4 = product.Last4 is { Length: 4 } suffix && suffix.All(char.IsAsciiDigit) ? suffix : null;
         return new(product.Id, type, Display(product.Name, "Producto de Okaname"), Display(product.Institution?.Name, "Institución sin nombre"),
             last4, product.UpdatedAt, product.ConnectionStatus, balances,
-            type == "credit-card" ? options.ImageUrl(skin?.ArtUrl ?? product.Classification?.Skin?.ArtUrl) : null,
-            options.ImageUrl(skin?.LogoUrl ?? product.Classification?.Skin?.LogoUrl) ?? options.ImageUrl(product.Institution?.IconUrl), product.ConnectionId);
+            type == "credit-card" ? options.ImageUrl(skin?.ArtUrl) ?? options.ImageUrl(product.Classification?.Skin?.ArtUrl) : null,
+            options.ImageUrl(skin?.LogoUrl) ?? options.ImageUrl(product.Classification?.Skin?.LogoUrl) ?? options.ImageUrl(product.Institution?.IconUrl), product.ConnectionId);
     }
 
     async Task<T> GetPage<T>(string route, Dictionary<string, string?> query, string? linkToken, CancellationToken ct) where T : class
