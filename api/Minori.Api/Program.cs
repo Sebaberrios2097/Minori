@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Minori.Api.Accounts;
 using Minori.Api.Finance;
+using Minori.Api.Okaname;
 
 if (args.Contains("--healthcheck", StringComparer.Ordinal))
 {
@@ -30,6 +31,18 @@ if (migrateOnly && migrateAndRun)
 var builder = WebApplication.CreateBuilder(args.Where(a => a is not ("--migrate" or "--migrate-and-run")).ToArray());
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
+var okanameSection = builder.Configuration.GetSection("Minori:Okaname");
+var imageOrigins = new OkanameOptions { ImageOrigins = okanameSection.GetSection("ImageOrigins").Get<string[]>() ?? [] }.AllowedImageOrigins;
+var imagePolicy = string.Join(' ', new[] { "'self'", "data:", "blob:" }.Concat(imageOrigins));
+builder.Services.Configure<OkanameOptions>(okanameSection);
+builder.Services.AddHttpClient<OkanameClient>(client =>
+{
+    client.BaseAddress = new Uri("https://api.okaname.ai/");
+    client.Timeout = TimeSpan.FromSeconds(20);
+    client.MaxResponseContentBufferSize = 4 * 1024 * 1024;
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }).RemoveAllLoggers();
+builder.Services.AddSingleton<OkanameSync>();
+builder.Services.AddHostedService<OkanameWorker>();
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
     options.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
@@ -103,7 +116,7 @@ app.Use(async (context, next) =>
     context.Response.Headers["X-Frame-Options"] = "DENY";
     context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
     context.Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
-    context.Response.Headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://api.github.com; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+    context.Response.Headers["Content-Security-Policy"] = $"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src {imagePolicy}; font-src 'self' data:; connect-src 'self' https://api.github.com; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
     if (!app.Environment.IsDevelopment()) context.Response.Headers["Strict-Transport-Security"] = "max-age=31536000";
     // The public landing page can be indexed; account pages must not be.
     if (context.Request.Path != "/" /* && context.Request.Path != "/privacidad" && context.Request.Path != "/terminos" */)
@@ -135,6 +148,7 @@ app.MapGet("/api/v1/health", async (MinoriDb db,CancellationToken ct) =>
         : Results.Problem(statusCode:503,detail:"Base de datos no disponible.")).WithTags("Estado");
 app.MapAccounts();
 app.MapFinance();
+app.MapOkaname();
 app.UseDefaultFiles();
 var contentTypes = new FileExtensionContentTypeProvider();
 // contentTypes.Mappings[".md"] = "text/markdown"; // Descargas legales suspendidas.

@@ -27,3 +27,4 @@
 
 .local-storage-notice{position:fixed;z-index:100;bottom:90px;right:20px;max-width:min(440px,calc(100vw - 40px));display:flex;align-items:center;gap:10px;box-shadow:0 4px 20px #0002}.local-storage-notice .button{flex-shrink:0}
 .kane-import-fields{margin:12px 0 0;padding:0;border:0;min-inline-size:0}.kane-import-fields ul{padding-inline-start:1.5rem}
+.okaname-card-art{width:100%;aspect-ratio:1.586;object-fit:contain;border-radius:12px}.okaname-logo{width:40px;height:40px;object-fit:contain}.okaname-movements{display:grid;gap:10px;list-style:none;padding:0}.okaname-movements li{display:flex;justify-content:space-between;gap:12px;padding-block:10px;border-block-end:1px solid var(--border)}.okaname-movements li>span{min-width:0;overflow-wrap:anywhere}

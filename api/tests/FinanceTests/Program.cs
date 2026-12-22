@@ -3,6 +3,9 @@ using Microsoft.Extensions.Configuration;
 using Npgsql;
 using Minori.Api.Finance;
 using Minori.Api.Accounts;
+using Minori.Api.Okaname;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -243,4 +246,105 @@ using(var db=new MinoriDb(new DbContextOptionsBuilder<MinoriDb>().UseNpgsql("Hos
     var sql=db.GetService<IMigrator>().GenerateScript("20261219180000_CardStatuses","20261219190000_CommitmentCards");
     Check(sql.Contains("card_product_id")&&sql.Contains("FOREIGN KEY (account_id,card_product_id)")&&sql.Contains("cardProductId"),"Commitment cards SQL with owner-scoped reference and read/write");
 }
+var okanameOptions = new OkanameOptions { OwnerId = owner, PublicKey = "pk_test_fixture", SecretKey = "sk_test_fixture",
+    Institution = "CL_FIXTURE", LinkTokens = ["link_token_fixture"], ImageOrigins = ["https://assets.example.invalid"] };
+Check(okanameOptions.IsConfigured && !new OkanameOptions { OwnerId = owner, PublicKey = "pk_live_fixture", SecretKey = "sk_test_fixture" }.IsConfigured,
+    "Okaname does not mix live and test keys");
+var handler = new SyntheticOkanameHandler();
+using var okanameHttp = new HttpClient(handler) { BaseAddress = new("https://api.okaname.ai/") };
+var okaname = new OkanameClient(okanameHttp, Options.Create(okanameOptions));
+var okanameNow = DateTimeOffset.Parse("2026-12-22T01:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
+var bankSnapshot = await okaname.Read(okanameNow, CancellationToken.None);
+Check(bankSnapshot.To == new DateOnly(2026, 12, 21) && bankSnapshot.Movements.Length == 200 && bankSnapshot.OmittedMovements == 1,
+    "Okaname reads all pages for the configured institution in Chilean dates");
+Check(bankSnapshot.Products.Single().ArtworkUrl == "https://assets.example.invalid/card.png"
+    && bankSnapshot.Products.Single().LogoUrl is null && bankSnapshot.Movements[0].Amount == new Money("USD", -1633),
+    "Okaname artwork follows its origin allowlist and Persona decimal amounts convert exactly");
+Check(handler.Requests.All(uri => uri.AbsolutePath is "/api/me/products" or "/api/me/transactions" or "/api/products")
+    && handler.Requests.Count(uri => uri.Query.Contains("offset=")) == 2, "Okaname uses read-only endpoints and explicit pagination");
+handler.RepeatLast = true;
+try { await okaname.Read(okanameNow, CancellationToken.None); throw new Exception("Repeated provider data was accepted"); }
+catch (OkanameReadException) { count++; }
+if (Environment.GetEnvironmentVariable("MINORI_OKANAME_TEST_DATABASE") is { Length: > 0 } testDatabase)
+{
+    var testOwner = Guid.NewGuid();
+    var today = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("America/Santiago"))
+        .ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    var pgOptions = Options.Create(new OkanameOptions { OwnerId = testOwner, PublicKey = "pk_test_fixture", SecretKey = "sk_test_fixture", Institution = "CL_FIXTURE" });
+    var pgHandler = new SyntheticOkanameHandler(today);
+    var services = new ServiceCollection();
+    services.AddDbContext<MinoriDb>(configuration => configuration.UseNpgsql(testDatabase));
+    services.AddSingleton(pgOptions);
+    services.AddTransient(_ => new OkanameClient(new HttpClient(pgHandler, disposeHandler:false) { BaseAddress = new("https://api.okaname.ai/") }, pgOptions));
+    services.AddSingleton<OkanameSync>();
+    await using var provider = services.BuildServiceProvider();
+    await using var scope = provider.CreateAsyncScope();
+    var db = scope.ServiceProvider.GetRequiredService<MinoriDb>();
+    await db.Database.MigrateAsync();
+    var fixture = new Account { Id = testOwner, Email = $"{testOwner:N}@example.invalid", Alias = "Caso Okaname", PasswordHash = "synthetic" };
+    db.Accounts.Add(fixture);
+    await db.SaveChangesAsync();
+    var sync = provider.GetRequiredService<OkanameSync>();
+    try
+    {
+        var first = await sync.Refresh(CancellationToken.None);
+        var stored = await sync.ReadSaved(CancellationToken.None);
+        Check(first != null && stored?.Movements.Length == 200 && first.UpdatedAt == stored.UpdatedAt,
+            "Okaname migration and store persist the complete snapshot");
+        pgHandler.RepeatLast = true;
+        try { await sync.Refresh(CancellationToken.None); throw new Exception("Incomplete Okaname result was persisted"); }
+        catch (OkanameReadException) { count++; }
+        Check((await sync.ReadSaved(CancellationToken.None))?.UpdatedAt == stored!.UpdatedAt,
+            "Failed Okaname read leaves the old PostgreSQL snapshot in place");
+    }
+    finally
+    {
+        db.Accounts.Remove(fixture);
+        await db.SaveChangesAsync();
+    }
+    Check(await sync.ReadSaved(CancellationToken.None) is null, "Okaname snapshot is removed with the owner");
+}
 Console.WriteLine($"{count} financial domain assertions passed.");
+
+sealed class SyntheticOkanameHandler(string today = "2026-12-21") : HttpMessageHandler
+{
+    public List<Uri> Requests { get; } = [];
+    public bool RepeatLast { get; set; }
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var uri = request.RequestUri!;
+        Requests.Add(uri);
+        if (request.Method != HttpMethod.Get || request.Headers.Authorization?.Parameter != "pk_test_fixture"
+            || !request.Headers.TryGetValues("X-Secret-Key", out var secret) || secret.Single() != "sk_test_fixture")
+            throw new Exception("Okaname request lost the read-only authorization contract");
+        object data;
+        switch (uri.AbsolutePath)
+        {
+            case "/api/me/products":
+                if (!uri.Query.Contains("institution=CL_FIXTURE")) throw new Exception("Okaname product query lost its scope");
+                data = new { rows = new[] { new { id = "card-synthetic", type = "credit_card", name = "Tarjeta ficticia", last4 = "0123",
+                    institution = new { name = "Banco ficticio", iconUrl = "https://unapproved.example.invalid/logo.png" }, updatedAt = "2026-12-21T01:00:00Z",
+                    connectionStatus = "active", balances = new[] { new { currency = "USD", available = 55.23m, limit = 100m } } } }, total = 1 };
+                break;
+            case "/api/products":
+                if (!request.Headers.TryGetValues("X-Link-Token", out var link) || link.Single() != "link_token_fixture")
+                    throw new Exception("Okaname art query lost its link token");
+                data = new { @new = new[] { new { id = "card-synthetic", classification = new { skin = new { artUrl = "https://assets.example.invalid/card.png" } } } } };
+                break;
+            case "/api/me/transactions":
+                if (!uri.Query.Contains("institution=CL_FIXTURE") || !uri.Query.Contains($"to={today}"))
+                    throw new Exception("Okaname movement query lost the institution or date");
+                var offset = uri.Query.Contains("offset=200") ? 200 : 0;
+                data = new { total = 201, rows = Enumerable.Range(offset, offset == 0 ? 200 : 1).Select(i => new
+                    { id = $"fixture-{(i == 200 && RepeatLast ? 199 : i)}", productId = "card-synthetic", date = today,
+                      description = "Movimiento ficticio", amount = -16.33m, currency = i < 200 ? "USD" : "XYZ" }).ToArray() };
+                break;
+            default: throw new Exception("Unexpected Okaname endpoint");
+        }
+        return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+        {
+            Content = new StringContent(JsonSerializer.Serialize(new { success = true, data }), System.Text.Encoding.UTF8, "application/json")
+        });
+    }
+}

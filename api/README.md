@@ -45,6 +45,8 @@ OpenAPI: http://127.0.0.1:5090/openapi/v1.json (solo desarrollo). JSON camelCase
 | DELETE | /account | Elimina cuenta, sesiones y perfil financiero con confirmación de contraseña |
 | GET | /finance | Agregado financiero y revisión |
 | POST | /finance/commands | Ejecuta una operación y devuelve agregado actualizado |
+| GET | /okaname | Devuelve el último estado de Okaname del propietario configurado |
+| POST | /okaname/refresh | Lee de Okaname y guarda el estado observado; no inicia una conexión bancaria |
 
 <!-- Contrato legal anterior, suspendido durante el uso privado:
 El alta requiere adult, terms, privacy y legalVersion 1.0; no existe testOnly. /auth/login devuelve 428 tras verificar las credenciales cuando falta la aceptación 1.0; volver a enviar credenciales y terms, privacy y legalVersion para registrar la aceptación con fecha propia. No se elevan las evidencias antiguas a versión 1.0. DELETE /account requiere el JSON con password y el propietario esperado. No se recopila analítica.

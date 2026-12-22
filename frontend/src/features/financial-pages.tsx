@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, type ReactNode } from 'react';
-import { Navigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { ArrowDownLeft, CalendarDays, Plus, ChevronLeft, ChevronRight, Pencil, Trash2, CreditCard } from 'lucide-react';
 import { useData } from '../app/providers';
 import { clp, currentMonth, formatMoney, financialProductSections, monthLabel, moneyDate, pendingCommitmentAmount, productPath, summarizeMonth } from '../domain/finance';
@@ -21,7 +21,7 @@ export function Accounts() {
   const previousLink = params.get('producto');
   if (previousLink) return <Navigate to={productPath(previousLink)} replace/>;
   return <>
-    <div className="page-heading"><div><h1>Cuentas y tarjetas<span className="accent-dot">.</span></h1><p>Administra tus productos sin mezclar dinero y cupo de crédito.</p></div><button className="button primary" onClick={() => setAdding('depositary')}><Plus size={19}/> Agregar producto</button></div>
+    <div className="page-heading"><div><h1>Cuentas y tarjetas<span className="accent-dot">.</span></h1><p>Administra tus productos sin mezclar dinero y cupo de crédito.</p></div><div className="heading-actions"><Link className="button secondary" to="/okaname">Okaname</Link><button className="button primary" onClick={() => setAdding('depositary')}><Plus size={19}/> Agregar producto</button></div></div>
     {sections.map(s => <section className="account-group" key={s.key}>
       <ProductStrip title={s.title} subtitle={s.subtitle}>
         {s.products.map(p => <ManagedProductCard key={p.id} product={p}/>)}

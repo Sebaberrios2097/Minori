@@ -1,4 +1,4 @@
-import type { Category, Commitment, CommitmentLink, InstallmentPlan, CreditStatement, FinancialData, FinancialProduct, Session, Transaction, UserProfile } from '../domain/models';
+import type { Category, Commitment, CommitmentLink, InstallmentPlan, CreditStatement, Currency, FinancialData, FinancialProduct, Money, Session, Transaction, UserProfile } from '../domain/models';
 import type { MovementEdit } from '../domain/movements';
 /* Uso privado: contrato legal anterior conservado para reactivación.
 export const LEGAL_VERSION = "1.0";
@@ -71,4 +71,19 @@ export const financeApi = {
     request<FinancialSnapshot>('/finance/commands', 'POST', { ...command, revision }, owner),
   previewKaneImport: (owner: string, revision: number, command: KaneImportCommand) =>
     request<FinancialSnapshot>('/finance/commands', 'POST', { ...command, revision, preview: true }, owner),
+};
+
+export type OkanameProduct = {
+  id: string; type: 'credit-card' | 'depositary' | 'credit-line'; name: string; institution: string; last4?: string;
+  observedAt: string; connectionStatus: string; artworkUrl?: string; logoUrl?: string;
+  balances: { currency: Currency; availableMinor?: number; limitMinor?: number; spendableMinor?: number; calculated: boolean }[];
+};
+export type OkanameSnapshot = {
+  updatedAt: string; from: string; to: string; products: OkanameProduct[]; omittedMovements: number; artworkUnavailable: boolean;
+  movements: { id: string; productId: string; date: string; description: string; amount: Money; billingStatus?: string }[];
+};
+export type OkanameState = { available: false } | { available: true; environment: 'test' | 'live'; snapshot?: OkanameSnapshot };
+export const okanameApi = {
+  load: (owner: string) => request<OkanameState>('/okaname', 'GET', undefined, owner),
+  refresh: (owner: string) => request<OkanameState>('/okaname/refresh', 'POST', undefined, owner),
 };

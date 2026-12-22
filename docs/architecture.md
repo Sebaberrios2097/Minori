@@ -110,6 +110,10 @@ El Dockerfile multietapa compila React y ASP.NET Core y sirve ambos desde una im
 
 El comando `save-product` acepta `linkedLine` opcional únicamente junto al producto de depósito que se crea o configura; ambos se persisten en una sola actualización bajo el propietario autenticado y su revisión. El saldo observado de depósito es firmado si dispone de línea activa en la moneda. Las reglas del servidor validan el saldo combinado por cuenta sin trasladar automáticamente el gasto a la línea. La API impide altas independientes y la desvinculación de líneas ya vinculadas.
 
+### Lecturas de Okaname Persona
+
+`/api/v1/okaname` consulta el estado guardado y `/api/v1/okaname/refresh` vuelve a leerlo de Okaname. Ambos autorizan por sesión, `X-Minori-Owner` y el propietario configurado en el backend. La tabla SQL `okaname_snapshots` guarda un estado limitado por propietario, ambiente e institución y tiene eliminación en cascada al borrar la cuenta. Se escribe como un único estado después de completar la lectura; una solicitud anterior no sustituye una posterior. Los datos se muestran en **Cuentas → Okaname**. Las lecturas programadas, el arte de tarjetas y las variables se describen en [Okaname](okaname.md).
+
 ### Importación de Kane
 
 Desde Configuración se pueden importar gastos en CLP y USD de un archivo local de Kane con sus productos. La interfaz omite los traspasos y ofrece destinos del mismo tipo y moneda. Con una lectura compatible se puede dar de alta una cuenta de depósito o tarjeta con sus gastos. Si la cuenta nueva tiene saldo negativo, el usuario identifica la línea que le corresponde entre las líneas de la misma institución y moneda. El comando `import-kane-expenses` acepta `kaneCards` y `kaneDeposits` además de las transacciones. `preview: true` simula el lote sin avanzar la revisión. La confirmación usa esa revisión y persiste productos, líneas y gastos en una transacción. Los identificadores por propietario conservan la idempotencia al repetir el archivo.
