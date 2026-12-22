@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowDownLeft, ArrowRight, ArrowUpRight, CalendarClock, CalendarRange, ChartNoAxesCombined, CreditCard, HandCoins, Landmark, LayoutDashboard, Pause, Play, ShieldCheck, Smartphone, Tags, Wallet, ArrowLeftRight } from 'lucide-react';
+import { ArrowDown, ArrowDownLeft, ArrowRight, ArrowUpRight, CalendarClock, CalendarRange, ChartNoAxesCombined, CreditCard, Download, HandCoins, Landmark, LayoutDashboard, Pause, Play, ShieldCheck, Smartphone, Tags, Wallet, ArrowLeftRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useSession } from '../app/providers';
 import { Brand, ThemeButton } from '../components/ui';
 import { clp } from '../domain/finance';
+import { latestAndroidRelease } from '../domain/android-release';
 import { observeLandingReveals } from './landing-motion';
 
 // Deliberately independent from the active profile and the account data.
@@ -13,6 +14,27 @@ const exampleExpenses = [
   { label: 'Transporte', amount: 84000, color: 'var(--brand-magenta)' },
 ];
 const exampleTotal = exampleExpenses.reduce((total, item) => total + item.amount, 0);
+
+function AndroidDownload() {
+  const [url, setUrl] = useState<string>();
+  const [status, setStatus] = useState('Consultando disponibilidad…');
+  useEffect(() => {
+    let active = true;
+    latestAndroidRelease(import.meta.env.VITE_ANDROID_RELEASE_REPOSITORY)
+      .then(release => {
+        if (!active) return;
+        setUrl(release?.apkUrl);
+        setStatus(release ? '' : 'APK próximamente');
+      })
+      .catch(() => { if (active) setStatus('Descarga temporalmente no disponible'); });
+    return () => { active = false; };
+  }, []);
+  return <div className="landing-android-download">
+    {url ? <a className="button secondary" href={url}><Download size={19} aria-hidden="true"/> Descargar para Android (APK)</a>
+      : <button className="button secondary" type="button" disabled><Download size={19} aria-hidden="true"/> Descargar para Android (APK)</button>}
+    {status && <small role="status">{status}</small>}
+  </div>;
+}
 
 function ExpensePreview() {
   return <div className="landing-expense-list">
@@ -173,6 +195,7 @@ export function Landing() {
           <h1 id="landing-title">El futuro que quieres se <em>cultiva hoy<span className="accent-dot">.</span></em></h1>
           <p>Conoce cuánto tienes, en qué gastas y qué compromisos vienen por delante. Minori te ayuda a organizar tus finanzas personales, una decisión a la vez.</p>
           <div className="landing-hero-actions"><Link className="button primary" to={destination}>{action}<ArrowRight size={19} aria-hidden="true"/></Link><a className="landing-discover" href="#funcionalidades">Conoce Minori <ArrowDown size={17} aria-hidden="true"/></a></div>
+          <AndroidDownload/>
           <span className="landing-hero-note"><ShieldCheck size={17} aria-hidden="true"/> Registra tus finanzas sin conectar tu banco.</span>
         </div>
         <DashboardPreview/>

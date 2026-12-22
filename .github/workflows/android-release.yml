@@ -1,0 +1,136 @@
+name: Minori Android
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versión visible (0.x.y de prueba o 1.0 definitiva)'
+        required: true
+        type: string
+      version_code:
+        description: 'Código Android entero ascendente'
+        required: true
+        type: number
+      publish:
+        description: 'Publicar el APK como última release de GitHub'
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: minori-android-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    environment: android-release
+    env:
+      MINORI_ANDROID_RELEASE: 'true'
+      MINORI_VERSION_NAME: ${{ inputs.version }}
+      MINORI_VERSION_CODE: ${{ inputs.version_code }}
+      EXPO_PUBLIC_MINORI_API_ORIGIN: ${{ vars.MINORI_API_ORIGIN || 'https://minori.byteseb.cl' }}
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24.15.0'
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@c1e323688fd81a25caa38c78aa6df2d33d3e20d9 # v4.8.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install and verify mobile dependencies
+        working-directory: mobile
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npx expo install --check
+      - name: Install Android SDK components
+        run: sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;27.1.12297006' 'cmake;3.22.1'
+      - name: Generate and build standalone Android app
+        working-directory: mobile
+        run: |
+          npm run prebuild:android
+          cd android
+          ./gradlew :app:assembleRelease --console=plain
+      - name: Sign and verify APK, generate update manifest
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_BASE64" && test -n "$KS_PASSWORD" && test -n "$KEY_ALIAS" && test -n "$KEY_PASSWORD"
+          keystore=$(mktemp)
+          trap 'rm -f "$keystore"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          tools="$ANDROID_HOME/build-tools/37.0.0"
+          mkdir -p mobile/release
+          "$tools/zipalign" -P 16 -f 4 mobile/android/app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+          "$tools/apksigner" sign --ks "$keystore" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KS_PASSWORD --key-pass env:KEY_PASSWORD --out mobile/release/Minori.apk "$RUNNER_TEMP/aligned.apk"
+          "$tools/apksigner" verify --verbose mobile/release/Minori.apk
+          "$tools/zipalign" -c -P 16 4 mobile/release/Minori.apk
+          "$tools/aapt" dump badging mobile/release/Minori.apk > "$RUNNER_TEMP/badging.txt"
+          node --input-type=module <<'EOF'
+          import { createHash } from 'node:crypto';
+          import { readFileSync, statSync, writeFileSync } from 'node:fs';
+          const badging = readFileSync(process.env.RUNNER_TEMP + '/badging.txt', 'utf8');
+          const pkg = badging.match(/^package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'/m);
+          const sdk = badging.match(/^sdkVersion:'(\d+)'/m);
+          if (!pkg || !sdk || pkg[1] !== 'cl.byteseb.minori' || pkg[2] !== process.env.MINORI_VERSION_CODE || pkg[3] !== process.env.MINORI_VERSION_NAME) throw new Error('APK identity/version mismatch');
+          const path = 'mobile/release/Minori.apk';
+          const size = statSync(path).size;
+          if (size <= 0 || size > 300 * 1024 * 1024) throw new Error('APK size is outside updater limits');
+          writeFileSync('mobile/release/update.json', JSON.stringify({
+            packageId: pkg[1], versionCode: Number(pkg[2]), versionName: pkg[3], minSdk: Number(sdk[1]),
+            apk: 'Minori.apk', size, sha256: createHash('sha256').update(readFileSync(path)).digest('hex')
+          }, null, 2) + '\n');
+          EOF
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: minori-android-${{ inputs.version }}
+          path: mobile/release/
+          if-no-files-found: error
+  publish:
+    if: inputs.publish
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      MINORI_VERSION_NAME: ${{ inputs.version }}
+      MINORI_VERSION_CODE: ${{ inputs.version_code }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: minori-android-${{ inputs.version }}
+          path: mobile/release
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="android-v$MINORI_VERSION_NAME"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo 'Version already exists'; exit 1
+          fi
+          if gh release view --json tagName --jq .tagName > "$RUNNER_TEMP/latest-tag"; then
+            latest=$(cat "$RUNNER_TEMP/latest-tag")
+            gh release download "$latest" --pattern update.json --dir "$RUNNER_TEMP"
+            node -e 'const previous = require(process.env.RUNNER_TEMP + "/update.json"); if (!Number.isSafeInteger(previous.versionCode) || previous.versionCode >= Number(process.env.MINORI_VERSION_CODE)) throw Error("Version code must increase"); if (previous.versionName === "1.0") throw Error("The final 1.0 release already exists")'
+          else
+            test "$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=1" --jq length)" = 0
+          fi
+          gh release create "$tag" mobile/release/Minori.apk mobile/release/update.json --target "$GITHUB_SHA" --title "Minori $MINORI_VERSION_NAME" --generate-notes --latest

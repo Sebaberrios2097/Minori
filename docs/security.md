@@ -33,4 +33,6 @@ El primer incremento implementa hash de contraseña mediante PasswordHasher de A
 
 ## Persistencia financiera API
 
+La landing consulta metadatos de una release pública de GitHub para habilitar la descarga Android; la CSP permite conexión a `https://api.github.com`. La consulta no incluye credenciales, propietario ni información financiera. Android verifica el archivo descargado mediante tamaño, SHA-256, identificador, versión y firma del APK instalado antes de ofrecerlo al instalador del sistema. Pendiente verificar este flujo en un dispositivo real.
+
 Los comandos se autorizan mediante la sesión del servidor y se comparan con el propietario esperado por la UI. Cada agregado queda asociado por PK/FK a la cuenta y se actualiza atómicamente con una revisión; una revisión desactualizada produce 409. El borrado de cuenta elimina las sesiones y el perfil financiero mediante relaciones en cascada. La prueba Docker queda restringida a loopback, PostgreSQL no publica puerto y la contraseña de desarrollo se conserva en un archivo ignorado por Git. El modo HTTP de desarrollo y la ausencia de auditoría/backup probado impiden considerar esta entrega apta para producción.

@@ -3,6 +3,7 @@ WORKDIR /src/frontend
 COPY frontend/package*.json ./
 RUN npm ci
 COPY frontend/ ./
+ARG VITE_ANDROID_RELEASE_REPOSITORY
 RUN npm run build
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS api-build

@@ -40,6 +40,8 @@ Este documento es el registro vivo de funcionalidades de Minori. `[x]` indica un
 
 ### Aplicación móvil Android
 
+> Avance (22-12-2026): cliente Android inicial en `mobile/`, con navegación nativa, prototipo de sesión y consultas de los módulos principales. Dependencias fijadas, pruebas de dominio y exportación Metro verificadas. Se preparó la landing, el actualizador nativo y el workflow de releases públicas de prueba `0.x` hasta `1.0`. Pendiente validar sesión, instalación y actualización en Android; las funcionalidades de escritura y distribución aún no están completas.
+
 Plan de trabajo propuesto: [Plan de desarrollo de Minori para Android](mobile-plan.md). El stack, la distribución privada y los criterios de entrega quedan pendientes de aprobación; no se considera implementado ninguno de los puntos por documentar el plan.
 
 - [ ] **Desarrollar una aplicación de Minori para Android.** Consumir la misma API y conservar las reglas financieras, la identidad visual y el aislamiento por propietario de la versión web. Definir el stack móvil, el alcance inicial y la estructura del código dentro del repositorio.

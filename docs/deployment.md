@@ -8,6 +8,8 @@ El proyecto comprobado en Railway contiene el servicio web `minori` y PostgreSQL
 
 Para desplegar, conectar el repositorio al servicio web y usar el `Dockerfile` de la raíz. Compila React y publica ASP.NET Core con `wwwroot`; su comando `--migrate-and-run` comprueba PostgreSQL, aplica migraciones pendientes y luego inicia HTTP. Mantener una instancia y revisar la compatibilidad de cambios de esquema antes de escalar o actualizar.
 
+El dominio confirmado para web y API móvil es `https://minori.byteseb.cl`. La landing consulta GitHub Releases del repositorio público `Sebaberrios2097/Minori`; el APK no se almacena ni se sirve desde Railway.
+
 Configurar `ASPNETCORE_ENVIRONMENT=Production`, puerto de escucha y `DATABASE_URL` en las variables del servicio. El puerto de Railway debe coincidir con el de la aplicación (el Blueprint de Render usa 8080). En el proyecto comprobado, la URI usa referencias a `POSTGRES_USER`, `POSTGRES_PASSWORD`, `RAILWAY_PRIVATE_DOMAIN` y `POSTGRES_DB` de `minori-db`. No publicar valores ni logs con secretos; mantener la DB en red privada y verificar el escape de credenciales en la URI. TLS Prefer no autentica el certificado: no usarlo para una DB expuesta a Internet.
 
 Revisar los logs y comprobar `/api/v1/health`: solo devuelve éxito si PostgreSQL es accesible y no hay migraciones pendientes. En el despliegue comprobado la conexión, migraciones y healthcheck tuvieron éxito, pero se registró «Failed to determine the https port for redirect». Un servicio activo no demuestra acceso seguro.

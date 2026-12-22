@@ -1,0 +1,11 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'cl.byteseb.minori.updater'
+version = '0.1.0'
+
+android {
+  namespace 'cl.byteseb.minori.updater'
+}

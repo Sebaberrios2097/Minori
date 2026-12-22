@@ -1,0 +1,13 @@
+.expo/
+/android/
+/ios/
+/release/
+**/build/
+**/.gradle/
+**/.cxx/
+**/.kotlin/
+expo-env.d.ts
+*.apk
+*.aab
+*.jks
+*.keystore

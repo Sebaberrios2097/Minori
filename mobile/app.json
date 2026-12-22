@@ -1,0 +1,13 @@
+{
+  "expo": {
+    "name": "Minori Dev",
+    "slug": "minori-mobile-dev",
+    "version": "0.1.0",
+    "scheme": "minori-dev",
+    "platforms": ["android"],
+    "userInterfaceStyle": "automatic",
+    "android": { "package": "cl.byteseb.minori.dev", "versionCode": 1, "allowBackup": false },
+    "plugins": ["expo-router", "expo-dev-client"],
+    "updates": { "enabled": false }
+  }
+}

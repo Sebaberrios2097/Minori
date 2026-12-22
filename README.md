@@ -4,7 +4,11 @@ Aplicación web de finanzas personales. Monorepositorio React/TypeScript, ASP.NE
 
 > **Uso privado:** los flujos legales (mayoría de edad, términos, política de privacidad y consentimientos) están suspendidos temporalmente en frontend y API; se conserva su código, documentación y esquema. No se generan aceptaciones implícitas. No habilitar acceso público a esta versión. Ver [reactivación](docs/privacy.md).
 
-## Alojamiento en Render
+## Alojamiento en Railway
+
+Minori está desplegado en Railway mediante los servicios `minori` y `minori-db`, utilizando el `Dockerfile` de la raíz. La aplicación Android se conectará al mismo origen HTTPS de la API, configurado al compilar el APK. Las descargas Android se distribuyen mediante GitHub Releases y se enlazan desde la landing. Consultar [operación en Railway](docs/deployment.md#railway) y [plan móvil](docs/mobile-plan.md).
+
+## Alojamiento alternativo en Render
 
 `render.yaml` define un Web Service Docker y PostgreSQL administrado, ambos en Virginia (Estados Unidos). El plan web es 0.5c-512mb y la base 0.1c-256mb con 5 GB de almacenamiento. Render inyecta DATABASE_URL interna; la base no admite conexiones externas y el servicio web utiliza HTTPS de Render. La configuración no incluye contraseñas ni requiere publicarlas.
 
@@ -45,4 +49,6 @@ Desde frontend: npm run test, npm run typecheck, npm run build. Desde la raíz: 
 - [Política de privacidad v1.0](frontend/src/legal/privacy-policy.md)
 - [Términos y condiciones v1.0](frontend/src/legal/terms-of-use.md)
 - [Roadmap](docs/roadmap.md)
+- [Aplicación Android (en desarrollo)](mobile/README.md)
+- [Plan móvil](docs/mobile-plan.md)
 - [Verificaciones](docs/validation.md)

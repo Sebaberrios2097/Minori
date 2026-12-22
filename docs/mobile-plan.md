@@ -71,14 +71,22 @@ Aplicar [reglas financieras](financial-rules.md) sin redefinirlas en Android. Ej
 
 ### Publicación reproducible
 
+Decisión del titular (22-12-2026): las pruebas se realizarán instalando un APK autónomo descargado directamente desde GitHub mediante un botón de la landing web. Las versiones de prueba serán `0.x` y tendrán `versionCode` creciente. Al abrir la app se comprobará automáticamente si hay una versión superior y se ofrecerá descargarla desde GitHub. La entrega definitiva será la versión `1.0`, con un APK universal `Minori.apk`; no se publicará como definitiva hasta terminar las pruebas. Se confirma el identificador `cl.byteseb.minori` para todas esas versiones y el origen de API `https://minori.byteseb.cl` alojado en Railway. La firma y el identificador deben mantenerse desde la primera distribución para poder actualizar las instalaciones. La compilación de desarrollo que requiere Metro es únicamente una comprobación técnica local.
+
+Al cerrar las pruebas y validar la actualización a `1.0`, dejar esa versión como única descarga APK disponible del canal. El retiro de los APK de prueba será una operación explícita de cierre y conservará el historial necesario de cambios; no retirar la versión previa antes de comprobar la instalación de `1.0`.
+
+La landing consulta la última release ordinaria del repositorio público `Sebaberrios2097/Minori` (se puede configurar otro origen web mediante `VITE_ANDROID_RELEASE_REPOSITORY`, argumento Docker del mismo nombre). El botón está deshabilitado hasta que GitHub informa ambos assets cargados, `Minori.apk` y `update.json`; luego descarga directamente el APK de esa release. Usar releases ordinarias Android con versiones `0.x` durante las pruebas para que `latest` resuelva a la versión instalable más reciente; las releases marcadas como prerelease no se utilizan con ese enlace. El actualizador nativo permite exclusivamente el repositorio confirmado.
+
 1. Elegir el `applicationId` definitivo antes de distribuir el primer APK firmado (candidato `cl.byteseb.minori`, sujeto a confirmación). Registrar y custodiar el keystore de release, con copia cifrada fuera de Git; conservar firma compatible en todas las versiones. Separar ID/firma de desarrollo y producción. Nunca incluir claves, contraseñas, tokens o archivos de keystore en código, APK o logs.
 2. CI para pull requests: tipos, pruebas comunes y Android debug. Workflow de publicación separado, activado por tag móvil (propuesta `android-vX.Y.Z`) o ejecución manual aprobada desde rama protegida. Usar versiones fijadas de herramientas y permisos mínimos; secretos de firma en entorno protegido de GitHub Actions y acceso solo para release. No firmar código de PR externos con esas claves. Validar frontend y API si cambian paquetes compartidos.
 3. Generar APK universal de release firmado, verificar firma con `apksigner`, calcular SHA-256 y publicar notas y `update.json` como assets de GitHub Release. Incluir `versionName`, `versionCode` entero ascendente, nombre/ID del APK, tamaño, SHA-256 y compatibilidad mínima Android; registrar fuente/tag. Publicar la release estable solo cuando estén todos los assets correctos; no sobreescribir versiones. Mantener los APK en Releases, no dentro del historial Git. Las versiones de Android no obligan a cambiar la versión de web/API.
-4. Usar `versionCode` para comparar, `versionName` para mostrar. Garantizar que la última release estable elegible corresponda al `versionCode` más alto publicado. Las prereleases se prueban mediante canal separado y no se ofrecen por defecto.
+4. Usar `versionCode` para comparar, `versionName` para mostrar. Garantizar que la última release elegible corresponda al `versionCode` más alto publicado. Las releases `0.x` del canal de pruebas son instalables; `1.0` identifica la entrega definitiva. Las prereleases marcadas como tales en GitHub no se ofrecen por defecto.
 
-### Acceso a releases: decisión previa a la publicación
+### Acceso a releases
 
-El carácter privado de Minori se mantiene. GitHub permite leer releases/assets públicos sin token, pero los de repositorios privados requieren autorización. Alternativas:
+El titular hizo público temporalmente el repositorio existente `Sebaberrios2097/Minori`; se verificó acceso anónimo a sus metadatos. Será el canal de pruebas sin tokens en el APK ni la landing. Esta decisión permite descargar el cliente, pero no sustituye la autorización ni el aislamiento de la API. Si el repositorio vuelve a ser privado, deberá rediseñarse el acceso antes de ofrecer actualizaciones. Las alternativas siguientes se conservan como referencia.
+
+El uso de los datos financieros de Minori sigue siendo privado. GitHub permite leer releases/assets públicos sin token, pero los de repositorios privados requieren autorización. Alternativas anteriores:
 
 | Alternativa | Consecuencia |
 | --- | --- |
@@ -86,7 +94,7 @@ El carácter privado de Minori se mantiene. GitHub permite leer releases/assets 
 | Repositorio público separado solo para APK y versiones | Consulta directa anónima y simple, mientras el monorepositorio fuente permanece privado. Cualquier persona podría descargar el APK e inspeccionar su código compilado, aunque los datos dependan de la autorización de API. Requiere aprobación explícita y restringir efectivamente el acceso privado a Minori antes de publicar. No publicar código ni secretos del CI. |
 | API intermediaria para descargas privadas | Un servicio autorizado podría resolver releases usando credenciales exclusivamente en servidor, sin pedir GitHub al usuario. Cambia el requisito del roadmap de consultar GitHub directamente; solo considerar si el titular aprueba ese cambio. |
 
-No crear repositorio público, solicitar tokens de acceso ni modificar las restricciones de registro en esta fase de planificación. Elegir alternativa antes de implementar CI de publicación y actualizador. Comprobar con una prueba real tanto la consulta como la descarga desde el móvil.
+Comprobar con una prueba real tanto la consulta como la descarga desde el móvil. Mantener las restricciones de registro y proteger la clave de firma; publicar el código no autoriza compartir datos financieros.
 
 ### Actualizador integrado
 
@@ -127,10 +135,14 @@ Fases 2 y 3 dependen del cliente y sesión de fase 1. El prototipo del instalado
 
 ## 9. Decisiones pendientes del titular
 
-1. Aprobar React Native + Expo con módulo Kotlin, o preferir Android nativo en Kotlin/Compose; confirmar Android mínimo y dispositivos objetivo tras prototipo.
-2. Confirmar identificador definitivo, dominio HTTPS y entorno de pruebas separados de los datos personales.
-3. Confirmar si las releases/APK serán privadas con acceso GitHub autorizado por usuario, públicas en un repositorio de distribución separado, o si se modifica el requisito de consulta directa. No elegir exposición pública por comodidad.
-4. Confirmar política de firma, responsable/custodia y copia de recuperación de la clave antes de emitir primer APK estable.
+1. Confirmar dispositivos objetivo tras prototipo React Native + Expo con módulo Kotlin (API mínima 24).
+2. Confirmados identificador definitivo `cl.byteseb.minori`, dominio HTTPS `https://minori.byteseb.cl` y Railway como alojamiento. Usar cuentas ficticias para las verificaciones.
+3. Confirmado el repositorio público actual `Sebaberrios2097/Minori` como canal de descargas de prueba.
+4. Custodiar la clave de firma y su copia de recuperación antes de emitir el primer APK de distribución; conservar la misma firma durante pruebas y versión 1.0.
 5. Confirmar detalles de colaboración (vigencia de enlace, roles, campos autorizados, edición y revocación) antes de fase 5.
 
 Fuentes técnicas de referencia: [React Native](https://reactnative.dev/docs/environment-setup), [Expo: código nativo](https://docs.expo.dev/faq/), [GitHub Releases](https://docs.github.com/en/rest/releases/releases), [assets](https://docs.github.com/en/rest/releases/assets), [Android: versión](https://developer.android.com/studio/publish/versioning), [firma](https://developer.android.com/studio/publish/app-signing), [permisos de instalación](https://developer.android.com/reference/android/content/pm/PackageManager#canRequestPackageInstalls()), [App Links](https://developer.android.com/training/app-links/troubleshoot). Verificar versiones y requisitos vigentes al implementar.
+
+## Avance 22-12-2026
+
+Se inicia la fase 1 con `mobile/` (Expo SDK 58.1.4 / React Native 0.88.2, ID de desarrollo provisional `cl.byteseb.minori.dev`). Hay una primera interfaz nativa de consulta para los cinco módulos principales con reutilización directa del dominio y contrato web, login/logout y transporte HTTP; no se modificó la API ni PostgreSQL. Se resolvió el bloqueo de npm, se fijaron las dependencias con lockfile y pasan las comprobaciones de Expo, TypeScript, pruebas de dominio y exportación Metro para Android. La configuración Gradle establece API mínima 24, objetivo 36 y compilación 37. Todavía se requiere la prueba física de sesión sobre HTTPS y no se cumple aún la condición de salida de fase 1. No se implementaron el actualizador nativo ni las invitaciones, ni se cambió la versión comercial. Ver [README Android](../mobile/README.md).
