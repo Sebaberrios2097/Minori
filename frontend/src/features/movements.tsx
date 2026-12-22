@@ -16,7 +16,7 @@ import { impactsBalance } from '../domain/movements';
 
 function longDate(date:string){return new Intl.DateTimeFormat('es-CL',{dateStyle:'long',timeZone:'UTC'}).format(new Date(date+'T00:00:00Z'));}
 function groupDate(date:string){return new Intl.DateTimeFormat('es-CL',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(date+'T00:00:00Z'));}
-function tone(t:Transaction){return isInternalTransfer(t)?'neutral':t.amount.minor>0?'income':'expense';}
+function tone(t:Transaction){return isInternalTransfer(t)||t.kind==='unclassified'?'neutral':t.amount.minor>0?'income':'expense';}
 function MovementAmount({transaction:t}:{transaction:Transaction}){
   const Icon=isInternalTransfer(t)?ArrowLeftRight:t.amount.minor>0?ArrowDownLeft:ArrowUpRight;
   return <span className={'ledger-amount tone-'+tone(t)}><strong>{signedMoney(t.amount)}</strong><Icon size={17} strokeWidth={2}/></span>;
@@ -142,15 +142,16 @@ export function Movements(){
       <div className="movement-main" role="region" aria-label="Listado de movimientos" tabIndex={wide?0:undefined}>
         <div className="page-heading movement-page-heading"><div><h1>Movimientos<span className="accent-dot">.</span></h1><p>Registra los ingresos, gastos y transferencias de tus cuentas.</p></div><div className="heading-actions"><MonthPicker month={month} onChange={m=>{setMonth(m);setSelectedId('')}}/><Link to="/calendario" className="button secondary"><CalendarDays size={18}/> Calendario</Link><button className="button primary" onClick={()=>setAdding(true)}><Plus size={19}/> Nuevo movimiento</button></div></div>
         <div className="two-summary"><div className="panel small-summary"><ArrowDownLeft className="income-text"/><span>Ingresos del mes</span><strong className="income-text">{clp(summary.earned)}</strong></div><div className="panel small-summary"><ArrowUpRight className="expense-text"/><span>Gastos del mes</span><strong className="expense-text">{clp(summary.spent)}</strong></div></div>
+        {summary.unclassifiedCount > 0 && <p className="form-help">{summary.unclassifiedCount} {summary.unclassifiedCount === 1 ? 'movimiento' : 'movimientos'} por clasificar. Abre un movimiento para confirmar si corresponde a un ingreso o un gasto.</p>}
         <section className="panel movement-ledger">
-          <div className="list-controls movement-filters"><label className="search-field"><Search size={18}/><input aria-label="Buscar movimientos" placeholder="Buscar movimientos..." value={search} onChange={e=>{setSearch(e.target.value);setSelectedId('')}}/></label><select aria-label="Tipo de movimiento" value={type} onChange={e=>{setType(e.target.value);setSelectedId('')}}><option value="all">Todos los tipos</option><option value="expense">Gastos</option><option value="income">Ingresos</option><option value="transfer">Transferencias</option></select></div>
+          <div className="list-controls movement-filters"><label className="search-field"><Search size={18}/><input aria-label="Buscar movimientos" placeholder="Buscar movimientos..." value={search} onChange={e=>{setSearch(e.target.value);setSelectedId('')}}/></label><select aria-label="Tipo de movimiento" value={type} onChange={e=>{setType(e.target.value);setSelectedId('')}}><option value="all">Todos los tipos</option><option value="expense">Gastos</option><option value="income">Ingresos</option><option value="transfer">Transferencias</option><option value="unclassified">Por clasificar</option></select></div>
           <header className="ledger-heading"><h2>{monthLabel(month)}</h2><span>{records.length} movimientos</span></header>
           <div className="ledger-columns" aria-hidden="true"><span>Concepto</span><span>Cuenta</span><span>Categoría</span><span>Monto</span></div>
           {groups.map(group=><section key={group.date} className="ledger-date-group"><h3><time dateTime={group.date}>{groupDate(group.date)}</time></h3>
             {group.records.map(t=>{const product=data.products.find(p=>p.id===t.productId);return <button type="button" className="ledger-row" key={t.id} aria-expanded={selected?.id===t.id} onClick={e=>{selectedButton.current=e.currentTarget;setSelectedId(t.id)}}>
               <span className="ledger-name"><strong>{t.name}</strong></span>
               <span className="ledger-account"><ProductGlyph product={product}/><span>{product?.alias??product?.name??'Producto'}{product?.last4&&<small>•••• {product.last4}</small>}</span></span>
-              <span className="ledger-category"><CategoryPill categories={data.categories} id={t.categoryId}/></span>
+              <span className="ledger-category">{t.kind==='unclassified' ? <span className="badge">Por clasificar</span> : <CategoryPill categories={data.categories} id={t.categoryId}/>}</span>
               <MovementAmount transaction={t}/>
             </button>})}
           </section>)}

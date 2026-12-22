@@ -24,7 +24,7 @@ function MonthlyFlowRow({kind,amount,transactions,categories,products}:{kind:'in
     </div>
     <div className="monthly-flow-recent">
       <h3>{income?'Últimos ingresos':'Últimos gastos'}</h3>
-      {recent.length?<TransactionList compact transactions={recent} categories={categories} products={products}/>:<p className="monthly-flow-empty">{income?'Sin ingresos registrados':'Sin gastos registrados'}</p>}
+      {recent.length?<TransactionList compact transactions={recent} categories={categories} products={products}/>:<p className="monthly-flow-empty">{income?'Sin ingresos confirmados':'Sin gastos confirmados'}</p>}
     </div>
   </section>;
 }
@@ -42,6 +42,7 @@ export function Overview() {
       <div className="panel monthly-flow-panel">
         <MonthlyFlowRow kind="income" amount={summary.earned} transactions={summary.income} categories={data.categories} products={data.products}/>
         <MonthlyFlowRow kind="expense" amount={summary.spent} transactions={summary.expenses} categories={data.categories} products={data.products}/>
+        {summary.unclassifiedCount > 0 && <p className="monthly-flow-empty">{summary.unclassifiedCount} {summary.unclassifiedCount === 1 ? 'movimiento' : 'movimientos'} por clasificar. Los totales solo incluyen ingresos y gastos confirmados en CLP.</p>}
       </div>
 
       <section className="panel expense-panel"><SectionTitle title="¿En qué gastaste?" subtitle={monthLabel(month)} action={<Link className="text-link" to="/categorias">Ver detalle <ArrowRight size={15}/></Link>}/><div className="chart-total"><strong>{clp(spending)}</strong><span>Gastos registrados</span></div><ExpenseBreakdown rows={breakdown} limit={6}/></section>

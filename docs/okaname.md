@@ -30,6 +30,10 @@ Para el arte, Minori toma `classification.skin.artUrl` o `logoUrl` cuando están
 
 Los productos conciliados muestran el saldo o cupo observado. Minori usa el disponible sin reservas cuando Okaname identifica el saldo como calculado. Los movimientos observados que el proveedor identifica como ajenos a traspasos se registran como gastos o ingresos según el signo. Los demás quedan por clasificar y el usuario puede resolverlos como gasto o ingreso compatible con el signo. La lectura y el agregado pertenecen al propietario y se eliminan al borrar su cuenta.
 
+Los movimientos con tipo pendiente aparecen en Movimientos y se pueden filtrar con **Por clasificar**. El Resumen informa cuántos quedan pendientes. Los totales mensuales en CLP suman gastos e ingresos con tipo confirmado, aunque todavía estén sin categoría.
+
+Las tarjetas conciliadas muestran `artworkUrl` en Cuentas, Resumen y el detalle del producto. Si no hay arte o la imagen no carga, aparece el ícono de tarjeta de Minori. El logo de institución se conserva en la lectura de Okaname.
+
 Movimientos: `id` externo estable, `productId`, `amount` y fecha de operación o contable como fallback explícito, glosa cruda separada de notas; cuotas y facturación pueden ser nulas. La interpretación del comercio y categoría es sugerencia, no reemplazo de decisiones manuales. Guardar calidad y fecha de saldos calculados (Mercado Pago), no confundirlos con saldos reportados por institución. Facturación posterior por periodo y moneda, estado de pago observado/inferido con confianza, no llamar impago a ausencia de observación.
 
 ## Sincronización

@@ -48,8 +48,9 @@ export const summarizeMonth = (data: FinancialData, month: string) => {
   const transactions = data.transactions.filter(t => t.date.startsWith(month));
   const expenses = transactions.filter(t => t.kind === 'expense' && t.amount.currency === 'CLP');
   const income = transactions.filter(t => t.kind === 'income' && t.amount.currency === 'CLP');
+  const unclassifiedCount = transactions.filter(t => t.kind === 'unclassified').length;
   const sumDirection = (direction: 'payable' | 'receivable') => data.commitments.filter(c => c.direction === direction && c.currency === 'CLP').flatMap(c => commitmentMonthItems(c, month)).reduce((sum, i) => sum + Math.max(0, i.amountMinor - i.paidMinor), 0);
-  return { transactions, expenses, income, spent: expenses.reduce((s, t) => s - t.amount.minor, 0), earned: income.reduce((s, t) => s + t.amount.minor, 0), payable: sumDirection('payable'), receivable: sumDirection('receivable') };
+  return { transactions, expenses, income, unclassifiedCount, spent: expenses.reduce((s, t) => s - t.amount.minor, 0), earned: income.reduce((s, t) => s + t.amount.minor, 0), payable: sumDirection('payable'), receivable: sumDirection('receivable') };
 };
 /** Latest recorded movements, without reordering the aggregate. */
 export const latestMovements = (transactions:readonly Transaction[],limit=3) => [...transactions].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,limit);
