@@ -51,6 +51,17 @@ Reject(() => FinanceRules.Apply(withNewKaneCard, owner, newCardCommand with { Ka
 Reject(() => FinanceRules.Apply(d, owner, newCardCommand with { Transactions = [kaneClp] }), "Kane card requires linked expenses");
 Reject(() => FinanceRules.Apply(d, owner, newCardCommand with { Transactions = [kaneClp with { ProductId = newKaneCard.Id },
     kaneLater with { ProductId = newKaneCard.Id, Amount = new("USD", -2500) }] }), "Invalid expense prevents the entire new-card batch");
+var kaneAccount = new Product("kane-account-fixture", "Cuenta ficticia", "CL", "depositary", "manual", true, [])
+    { InstitutionName = "Banco ficticio", AvailableBalance = new("CLP", -300), BalanceReferenceDate = "2026-12-19" };
+var kaneLine = new Product("kane-line-fixture", "Línea ficticia", "CL", "credit-line", "manual", true, [new("CLP", 1000, 0, 1000)])
+    { InstitutionName = "Banco ficticio", LinkedDepositAccountId = kaneAccount.Id, BalanceReferenceDate = "2026-12-19" };
+var depositImport = importCommand with { KaneDeposits = [new(kaneAccount, kaneLine)], Transactions = [kaneClp with { ProductId = kaneAccount.Id }] };
+var withKaneDeposit = FinanceRules.Apply(d, owner, depositImport);
+Check(withKaneDeposit.Products.Length == 3 && withKaneDeposit.Transactions.Single().ProductId == kaneAccount.Id
+    && withKaneDeposit.Products.Single(p => p.Id == kaneAccount.Id).AvailableBalance?.Minor == -300, "Kane deposit links line and imports historical expense without changing the observed balance");
+Check(FinanceRules.Apply(withKaneDeposit, owner, depositImport).Products.Length == 3, "Kane deposit replay preserves the account and credit line");
+Reject(() => FinanceRules.Apply(d, owner, depositImport with { KaneDeposits = [new(kaneAccount)] }), "Kane negative deposit requires a line");
+Reject(() => FinanceRules.Apply(d, owner, depositImport with { KaneDeposits = [new(kaneAccount, kaneLine with { InstitutionName = "Otro banco ficticio" })] }), "Kane credit line must belong to the same institution");
 Reject(() => FinanceRules.Apply(beforeImport, owner, importCommand with { Transactions = [kaneClp, kaneUsd with { IncludedOnReferenceDate = null }] }), "Kane import requires a same-day decision");
 Reject(() => FinanceRules.Apply(beforeImport, owner, importCommand with { Transactions = [kaneClp, kaneUsd with { ProductId = FinanceRules.Initial(other).Products[0].Id }] }), "Kane import rejects another owner's product");
 Reject(() => FinanceRules.Apply(imported, owner, importCommand with { Transactions = [kaneUsd with { Amount = new("USD", -351) }] }), "Kane import rejects a conflicting replay");

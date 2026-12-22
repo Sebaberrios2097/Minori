@@ -29,7 +29,8 @@ export type FinanceCommand =
   | { kind: 'reference-inclusion'; movementId:string; includedOnReferenceDate:boolean }
   | { kind: 'record-statement'; productId: string; statement: CreditStatement; editingDate?: string }
   | { kind: 'reset' };
-export type KaneImportCommand = { kind: 'import-kane-expenses'; transactions: Transaction[]; kaneCards?: FinancialProduct[] };
+export type KaneDeposit = { account: FinancialProduct; linkedLine?: FinancialProduct };
+export type KaneImportCommand = { kind: 'import-kane-expenses'; transactions: Transaction[]; kaneCards?: FinancialProduct[]; kaneDeposits?: KaneDeposit[] };
 
 export class ApiError extends Error {
   readonly status: number;

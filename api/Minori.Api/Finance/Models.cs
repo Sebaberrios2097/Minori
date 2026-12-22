@@ -5,6 +5,7 @@ namespace Minori.Api.Finance;
 public record Money(string Currency, long Minor);
 public record CreditBalance(string Currency, long LimitMinor, long UsedMinor, long AvailableMinor);
 public record StatementAmount(string Currency, long BilledMinor, long? MinimumPaymentMinor = null);
+public record KaneDeposit(Product Account, Product? LinkedLine = null);
 public record CreditStatement(string BillingDate, StatementAmount[] Amounts, string? DueDate = null);
 public record Appearance(string? BackgroundColor = null, string? AccentColor = null, string? TextColor = null,
     string? TextColorMode = null, string? Pattern = null);
@@ -65,6 +66,7 @@ public record FinanceCommand(long Revision, string Kind)
     public string? ProductId { get; init; }
     public Transaction[]? Transactions { get; init; }
     public Product[]? KaneCards { get; init; }
+    public KaneDeposit[]? KaneDeposits { get; init; }
     public bool Preview { get; init; }
     public string? MovementId { get; init; }
     public MovementEdit? Edit { get; init; }

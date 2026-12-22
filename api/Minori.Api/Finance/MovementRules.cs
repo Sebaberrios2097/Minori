@@ -94,27 +94,32 @@ public static partial class FinanceRules
         else Require(!Internal(entries[0]),"La transferencia requiere una contraparte.");
         return ApplyDeltas(d,[],entries) with {Transactions=[..entries,..d.Transactions]};
     }
-    static FinancialData ImportKaneExpenses(FinancialData data, Transaction[] entries, Product[] newCards)
+    static FinancialData ImportKaneExpenses(FinancialData data, Transaction[] entries, Product[] newCards, KaneDeposit[] newDeposits)
     {
         Require(entries.Length is > 0 and <= 1000, "Selecciona entre 1 y 1000 gastos de Kane.");
-        Require(newCards.Length <= 100, "Selecciona hasta 100 tarjetas nuevas por lote.");
-        var cardIds = new HashSet<string>(StringComparer.Ordinal);
+        Require(newCards.Length + newDeposits.Length <= 100, "Selecciona hasta 100 cuentas y tarjetas nuevas por lote.");
+        var productIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var card in newCards)
         {
-            Require(card is not null && Id(card.Id) && card.Id.StartsWith("kane-card-", StringComparison.Ordinal)
-                && card.Id.Length > 10 && cardIds.Add(card.Id) && card.Type == "credit-card" && card.Source == "manual"
-                && card.BalanceReferenceDate is not null && entries.Any(t => t?.ProductId == card.Id),
-                "Cada tarjeta nueva de Kane debe tener una lectura de cupo y gastos en el lote.");
-            var existingCard = data.Products.SingleOrDefault(p => p.Id == card!.Id);
-            if (existingCard is not null)
+            ValidateKaneProduct(card, "credit-card", "kane-card-", productIds);
+            if (IsNewImportProduct(data, card, entries)) data = SaveProduct(data, card, false);
+        }
+        foreach (var deposit in newDeposits)
+        {
+            var account = Need(Need(deposit).Account);
+            ValidateKaneProduct(account, "depositary", "kane-account-", productIds);
+            var line = deposit.LinkedLine;
+            if (line is not null)
             {
-                Require(existingCard.Type == "credit-card" && existingCard.Active,
-                    "La tarjeta de Kane ya existe y no está disponible para importar.");
-                continue;
+                ValidateKaneProduct(line, "credit-line", "kane-line-", productIds);
+                Require(line.LinkedDepositAccountId == account.Id && SameInstitution(line, account) && account.AvailableBalance is { Minor: < 0 } balance
+                    && line.CreditBalances?.Any(b => b?.Currency == balance.Currency) == true,
+                    "Selecciona una línea de la misma institución y moneda para la cuenta con saldo negativo.");
             }
-            Require(!data.Products.Any(p => IsSameKaneCard(p, card!)),
-                "Ya existe una tarjeta con esos datos. Selecciónala en la asociación de la importación.");
-            data = SaveProduct(data, card!, false);
+            if (!IsNewImportProduct(data, account, entries)) continue;
+            Require(line is null || !data.Products.Any(p => p.Id == line.Id || IsSameKaneProduct(p, line)),
+                "La línea de Kane ya está registrada. Revisa la asociación de la cuenta.");
+            data = SaveProductWithLine(data, account, false, line);
         }
         var existing = data.Transactions.ToDictionary(t => t.Id, StringComparer.Ordinal);
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -139,8 +144,26 @@ public static partial class FinanceRules
         }
         return ApplyDeltas(data, [], added.ToArray()) with { Transactions = [..added, ..data.Transactions] };
     }
-    static bool IsSameKaneCard(Product existing, Product entry) => existing.Type == "credit-card"
-        && Normalize(existing.InstitutionName ?? "") == Normalize(entry.InstitutionName ?? "")
+    static void ValidateKaneProduct(Product product, string type, string prefix, HashSet<string> ids)
+    {
+        Require(product is not null && Id(product.Id) && product.Id.StartsWith(prefix, StringComparison.Ordinal)
+            && product.Id.Length > prefix.Length && ids.Add(product.Id) && product.Type == type && product.Source == "manual"
+            && Date(product.BalanceReferenceDate) && Text(product.Name,70), "El producto nuevo de Kane requiere un tipo y una lectura válidos.");
+    }
+    static bool IsNewImportProduct(FinancialData data, Product product, Transaction[] entries)
+    {
+        Require(entries.Any(t => t?.ProductId == product.Id), "Cada cuenta o tarjeta nueva de Kane requiere gastos en el lote.");
+        var existing = data.Products.SingleOrDefault(p => p.Id == product.Id);
+        if (existing is not null)
+        {
+            Require(existing.Type == product.Type && existing.Active, "El producto de Kane ya existe y no está disponible para importar.");
+            return false;
+        }
+        Require(!data.Products.Any(p => IsSameKaneProduct(p, product)), "Ya existe un producto con esos datos. Selecciónalo en la importación.");
+        return true;
+    }
+    static bool SameInstitution(Product a, Product b) => Normalize(a.InstitutionName ?? "") == Normalize(b.InstitutionName ?? "");
+    static bool IsSameKaneProduct(Product existing, Product entry) => existing.Type == entry.Type && SameInstitution(existing, entry)
         && (existing.Last4 is not null && entry.Last4 is not null
             ? existing.Last4 == entry.Last4
             : Normalize(existing.Name) == Normalize(entry.Name));
