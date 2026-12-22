@@ -3,7 +3,7 @@ import { useData, useSession } from '../app/providers';
 import { financeApi, type KaneImportCommand } from '../data/account-api';
 import { isAssignableCategory } from '../domain/categories';
 import { formatMoney, productLabel } from '../domain/finance';
-import { isMovementProduct, parseMovementMinor } from '../domain/movements';
+import { impactsBalance, isMovementProduct, parseMovementMinor } from '../domain/movements';
 import type { FinancialData, Money, Transaction } from '../domain/models';
 
 type KaneExpense = { id: string; name: string; productId: string; productName: string; date: string; amount: Money; categoryName?: string };
@@ -56,13 +56,27 @@ function balanceChanges(before: FinancialData, after: FinancialData) {
   });
 }
 
+function projectedDebits(data: FinancialData, transactions: Transaction[]) {
+  const groups = new Map<string, { name: string; currency: Money['currency']; debit: bigint; count: number }>();
+  for (const transaction of transactions) {
+    const product = data.products.find(p => p.id === transaction.productId);
+    if (!impactsBalance(product, transaction.date, transaction.includedOnReferenceDate)) continue;
+    const { currency, minor } = transaction.amount;
+    const key = `${transaction.productId}:${currency}`;
+    const previous = groups.get(key);
+    groups.set(key, { name: product?.alias ?? product?.name ?? 'Producto', currency,
+      debit: (previous?.debit ?? 0n) - BigInt(minor), count: (previous?.count ?? 0) + 1 });
+  }
+  return [...groups].map(([key, group]) => ({ key, ...group }));
+}
+
 export function KaneImport() {
   const { user } = useSession();
   const { data, revision, update } = useData();
   const [file, setFile] = useState<KaneFile>();
   const [mapping, setMapping] = useState<Record<string, string>>({});
   const [included, setIncluded] = useState<Partial<Record<string, boolean>>>({});
-  const [preview, setPreview] = useState<{ command: KaneImportCommand; revision: number; result: FinancialData }>();
+  const [preview, setPreview] = useState<{ command: KaneImportCommand; revision: number; result?: FinancialData; provisional: boolean }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -118,15 +132,17 @@ export function KaneImport() {
         return { id: row.id, productId: mapping[row.productId], date: row.date, amount: row.amount, name,
           description: name, source: 'kane', kind: 'expense', categoryId: category.length === 1 ? category[0].id : undefined,
           note: row.categoryName && category.length !== 1 ? `Categoría en Kane: ${row.categoryName}`.slice(0, 200) : undefined,
-          includedOnReferenceDate: referenceRows.some(candidate => candidate.id === row.id) ? included[row.id] : undefined };
+          includedOnReferenceDate: referenceRows.some(candidate => candidate.id === row.id) ? included[row.id] ?? true : undefined };
       });
       const command: KaneImportCommand = { kind: 'import-kane-expenses', transactions };
       if (new Blob([JSON.stringify(command)]).size > 500 * 1024) throw new Error('El lote supera el tamaño permitido. Divide el archivo en partes.');
+      const provisional = referenceRows.some(row => included[row.id] === undefined);
+      setPreview({ command, revision, provisional });
       const next = await financeApi.previewKaneImport(user.id, revision, command);
-      setPreview({ command, revision: next.revision, result: next.data });
+      setPreview({ command, revision: next.revision, result: next.data, provisional });
     });
   }
-  const changes = preview?.revision === revision ? balanceChanges(data, preview.result) : [];
+  const changes = preview?.revision === revision && preview.result ? balanceChanges(data, preview.result) : [];
   return <details className="form-stack">
     <summary>Importar gastos de Kane</summary>
     <fieldset className="form-stack kane-import-fields" aria-label="Importación de gastos" disabled={busy}>
@@ -150,14 +166,17 @@ export function KaneImport() {
             <option value="">Selecciona una opción</option><option value="true">Ya incluido en el saldo observado</option><option value="false">Aplicar al saldo</option>
           </select>
         </label>)}
-        <button type="button" className="button secondary" disabled={!rows.length || !mappingsValid || referenceRows.some(row => included[row.id] === undefined)} onClick={requestPreview}>Validar vista previa</button>
+        <button type="button" className="button secondary" disabled={!rows.length || !mappingsValid} onClick={requestPreview}>Validar vista previa</button>
       </>}
       {preview && preview.revision === revision && <>
-        <p>{preview.command.transactions.filter(t => t.amount.currency === 'CLP').length} gastos en CLP y {preview.command.transactions.filter(t => t.amount.currency === 'USD').length} en USD listos para importar.</p>
-        {changes.length > 0 ? <ul>{changes.map(change => <li key={`${change.name}-${change.currency}-${change.label}`}>{change.name}, {change.label}: {formatMoney({ minor: change.before, currency: change.currency })} → {formatMoney({ minor: change.after, currency: change.currency })}</li>)}</ul> : <p>El lote no cambia saldos ni cupos.</p>}
-        <button type="button" className="button primary" onClick={() => void act(async () => {
+        <p>{preview.command.transactions.filter(t => t.amount.currency === 'CLP').length} gastos en CLP y {preview.command.transactions.filter(t => t.amount.currency === 'USD').length} en USD en la vista previa.</p>
+        {preview.provisional && <p>La vista previa considera incluidos los gastos del día de referencia pendientes de confirmar. Confírmalos antes de importar.</p>}
+        {preview.result && changes.length > 0 && <ul>{changes.map(change => <li key={`${change.name}-${change.currency}-${change.label}`}>{change.name}, {change.label}: {formatMoney({ minor: change.before, currency: change.currency })} → {formatMoney({ minor: change.after, currency: change.currency })}</li>)}</ul>}
+        {preview.result && changes.length === 0 && <p>El lote no cambia saldos ni cupos.</p>}
+        {!preview.result && <ul>{projectedDebits(data, preview.command.transactions).map(group => <li key={group.key}>{group.name} · {group.count} gastos afectan el saldo o cupo por {group.debit > BigInt(Number.MAX_SAFE_INTEGER) ? 'un total fuera de rango' : formatMoney({ minor: Number(group.debit), currency: group.currency })}</li>)}</ul>}
+        {preview.result && !preview.provisional && <button type="button" className="button primary" onClick={() => void act(async () => {
           await update(preview.command, preview.revision); setPreview(undefined); setNotice(`Se importaron ${preview.command.transactions.length} gastos de Kane.`);
-        })}>Importar gastos</button>
+        })}>Importar gastos</button>}
       </>}
       {preview && preview.revision !== revision && <p role="status">Los registros cambiaron. Genera otra vista previa.</p>}
     </fieldset>
