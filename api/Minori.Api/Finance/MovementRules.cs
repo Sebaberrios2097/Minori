@@ -94,9 +94,28 @@ public static partial class FinanceRules
         else Require(!Internal(entries[0]),"La transferencia requiere una contraparte.");
         return ApplyDeltas(d,[],entries) with {Transactions=[..entries,..d.Transactions]};
     }
-    static FinancialData ImportKaneExpenses(FinancialData data, Transaction[] entries)
+    static FinancialData ImportKaneExpenses(FinancialData data, Transaction[] entries, Product[] newCards)
     {
         Require(entries.Length is > 0 and <= 1000, "Selecciona entre 1 y 1000 gastos de Kane.");
+        Require(newCards.Length <= 100, "Selecciona hasta 100 tarjetas nuevas por lote.");
+        var cardIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var card in newCards)
+        {
+            Require(card is not null && Id(card.Id) && card.Id.StartsWith("kane-card-", StringComparison.Ordinal)
+                && card.Id.Length > 10 && cardIds.Add(card.Id) && card.Type == "credit-card" && card.Source == "manual"
+                && card.BalanceReferenceDate is not null && entries.Any(t => t?.ProductId == card.Id),
+                "Cada tarjeta nueva de Kane debe tener una lectura de cupo y gastos en el lote.");
+            var existingCard = data.Products.SingleOrDefault(p => p.Id == card!.Id);
+            if (existingCard is not null)
+            {
+                Require(existingCard.Type == "credit-card" && existingCard.Active,
+                    "La tarjeta de Kane ya existe y no está disponible para importar.");
+                continue;
+            }
+            Require(!data.Products.Any(p => IsSameKaneCard(p, card!)),
+                "Ya existe una tarjeta con esos datos. Selecciónala en la asociación de la importación.");
+            data = SaveProduct(data, card!, false);
+        }
         var existing = data.Transactions.ToDictionary(t => t.Id, StringComparer.Ordinal);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var added = new List<Transaction>();
@@ -120,6 +139,11 @@ public static partial class FinanceRules
         }
         return ApplyDeltas(data, [], added.ToArray()) with { Transactions = [..added, ..data.Transactions] };
     }
+    static bool IsSameKaneCard(Product existing, Product entry) => existing.Type == "credit-card"
+        && Normalize(existing.InstitutionName ?? "") == Normalize(entry.InstitutionName ?? "")
+        && (existing.Last4 is not null && entry.Last4 is not null
+            ? existing.Last4 == entry.Last4
+            : Normalize(existing.Name) == Normalize(entry.Name));
     static FinancialData EditMovement(FinancialData d,string? id,MovementEdit edit)
     {
         var t=d.Transactions.SingleOrDefault(t=>t.Id==id)??throw new FinanceException("Movimiento no disponible.");

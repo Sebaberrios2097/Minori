@@ -90,7 +90,7 @@ public static partial class FinanceRules
             "delete-category" => DeleteCategory(data,cmd.CategoryId),
             "base-categories" => AddBase(data,owner),
             "create-movement" => CreateMovement(data,Need(cmd.Transactions)),
-            "import-kane-expenses" => ImportKaneExpenses(data,Need(cmd.Transactions)),
+            "import-kane-expenses" => ImportKaneExpenses(data,Need(cmd.Transactions),cmd.KaneCards??[]),
             "edit-movement" => EditMovement(data,cmd.MovementId,Need(cmd.Edit)),
             "create-commitment" => CreateCommitment(data,Need(cmd.Commitment)),
             "update-commitment" => UpdateCommitment(data,Need(cmd.Commitment)),

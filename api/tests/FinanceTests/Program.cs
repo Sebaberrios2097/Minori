@@ -38,6 +38,19 @@ var imported = FinanceRules.Apply(beforeImport, owner, importCommand);
 Check(imported.Transactions.Length == 3 && imported.Products[1].CreditBalances.Select(b => b.UsedMinor).SequenceEqual([1000L, 600L]), "Kane import preserves historical amounts and applies later expense in its own currency");
 var replay = FinanceRules.Apply(imported, owner, importCommand);
 Check(replay.Transactions.Length == 3 && replay.Products[1].CreditBalances[1].UsedMinor == 600, "Kane import replay does not charge twice");
+var newKaneCard = importCard with { Id = "kane-card-fixture", InstitutionName = "Institución ficticia", Last4 = "0123" };
+var newCardCommand = importCommand with { KaneCards = [newKaneCard], Transactions = [kaneClp with { ProductId = newKaneCard.Id }, kaneUsd with { ProductId = newKaneCard.Id }] };
+var withNewKaneCard = FinanceRules.Apply(d, owner, newCardCommand);
+Check(withNewKaneCard.Products.Length == 2 && withNewKaneCard.Transactions.All(t => t.ProductId == newKaneCard.Id)
+    && withNewKaneCard.Products[1].CreditBalances.Select(b => b.UsedMinor).SequenceEqual([1000L, 500L]), "Kane creates a card and its historical expenses atomically");
+var newCardReplay = FinanceRules.Apply(withNewKaneCard, owner, newCardCommand);
+Check(newCardReplay.Products.Length == 2 && newCardReplay.Transactions.Length == 2, "Kane card and expenses are stable on replay");
+var duplicateKaneCard = newKaneCard with { Id = "kane-card-duplicate" };
+Reject(() => FinanceRules.Apply(withNewKaneCard, owner, newCardCommand with { KaneCards = [duplicateKaneCard],
+    Transactions = [kaneClp with { Id = "kane-duplicate", ProductId = duplicateKaneCard.Id }] }), "Existing card must be selected rather than recreated");
+Reject(() => FinanceRules.Apply(d, owner, newCardCommand with { Transactions = [kaneClp] }), "Kane card requires linked expenses");
+Reject(() => FinanceRules.Apply(d, owner, newCardCommand with { Transactions = [kaneClp with { ProductId = newKaneCard.Id },
+    kaneLater with { ProductId = newKaneCard.Id, Amount = new("USD", -2500) }] }), "Invalid expense prevents the entire new-card batch");
 Reject(() => FinanceRules.Apply(beforeImport, owner, importCommand with { Transactions = [kaneClp, kaneUsd with { IncludedOnReferenceDate = null }] }), "Kane import requires a same-day decision");
 Reject(() => FinanceRules.Apply(beforeImport, owner, importCommand with { Transactions = [kaneClp, kaneUsd with { ProductId = FinanceRules.Initial(other).Products[0].Id }] }), "Kane import rejects another owner's product");
 Reject(() => FinanceRules.Apply(imported, owner, importCommand with { Transactions = [kaneUsd with { Amount = new("USD", -351) }] }), "Kane import rejects a conflicting replay");

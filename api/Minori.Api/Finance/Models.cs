@@ -64,6 +64,7 @@ public record FinanceCommand(long Revision, string Kind)
     public string? CategoryId { get; init; }
     public string? ProductId { get; init; }
     public Transaction[]? Transactions { get; init; }
+    public Product[]? KaneCards { get; init; }
     public bool Preview { get; init; }
     public string? MovementId { get; init; }
     public MovementEdit? Edit { get; init; }

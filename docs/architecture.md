@@ -112,7 +112,7 @@ El comando `save-product` acepta `linkedLine` opcional únicamente junto al prod
 
 ### Importación de Kane
 
-Desde Configuración se pueden importar gastos en CLP y USD de un archivo local de Kane con sus productos. La interfaz omite los traspasos, sugiere asociaciones que el usuario puede revisar y pide confirmar los gastos del día de referencia. Envía solo las transacciones elegidas al comando `import-kane-expenses`. `preview: true` simula el lote y devuelve el agregado resultante con la misma revisión. La confirmación usa esa revisión, aplica los mismos controles y persiste todas las filas en una transacción. La identidad `kane-<id>` por propietario evita duplicar gastos al repetir el archivo. El servidor de Minori recibe los gastos seleccionados desde la sesión del usuario.
+Desde Configuración se pueden importar gastos en CLP y USD de un archivo local de Kane con sus productos. La interfaz omite los traspasos y pide elegir la tarjeta de destino para cada tarjeta de Kane. También permite crear una tarjeta si no coincide con una existente y el archivo informa los cupos requeridos con una fecha común. El comando `import-kane-expenses` recibe las transacciones elegidas y las tarjetas nuevas en `kaneCards`. La vista previa y la confirmación verifican las asociaciones, el cupo y la inclusión de gastos del día de referencia. `preview: true` simula el lote sin avanzar la revisión. La confirmación usa esa revisión y persiste tarjetas y gastos en una transacción. Los identificadores `kane-card-<id>` y `kane-<id>` por propietario evitan duplicarlos al repetir el archivo.
 
 ### Estados de tarjeta
 
