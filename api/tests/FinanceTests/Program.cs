@@ -26,6 +26,26 @@ Check(DatabaseConnection.Resolve(config) == "Host=localhost;Database=minori", "C
 var privateAccount = new Account { Email = "synthetic@example.invalid", Alias = "Semilla", PasswordHash = "" };
 Check(privateAccount.AdultVersion == "" && privateAccount.TermsVersion == "" && privateAccount.PrivacyVersion == "" && privateAccount.LegalAcceptedAt is null && !privateAccount.AnalyticsActive, "Private accounts have no fabricated legal evidence");
 var cash=d.Products.Single();
+var importCard = new Product("import-card", "Tarjeta ficticia", "CL", "credit-card", "manual", true,
+    [new("CLP", 10000, 1000, 9000), new("USD", 2000, 500, 1500)]) { BillingDay = 19, PaymentDay = 5, BalanceReferenceDate = "2026-12-19" };
+var beforeImport = d with { Products = [cash, importCard] };
+var kaneClp = new Transaction("kane-test-clp", importCard.Id, "Gasto ficticio", "Gasto ficticio",
+    new("CLP", -200), "2026-12-18", "expense", "kane");
+var kaneUsd = kaneClp with { Id = "kane-test-usd", Amount = new("USD", -350), Date = "2026-12-19", IncludedOnReferenceDate = true };
+var kaneLater = kaneUsd with { Id = "kane-test-later", Amount = new("USD", -100), Date = "2026-12-20", IncludedOnReferenceDate = null };
+var importCommand = new FinanceCommand(0, "import-kane-expenses") { Transactions = [kaneClp, kaneUsd, kaneLater] };
+var imported = FinanceRules.Apply(beforeImport, owner, importCommand);
+Check(imported.Transactions.Length == 3 && imported.Products[1].CreditBalances.Select(b => b.UsedMinor).SequenceEqual([1000L, 600L]), "Kane import preserves historical amounts and applies later expense in its own currency");
+var replay = FinanceRules.Apply(imported, owner, importCommand);
+Check(replay.Transactions.Length == 3 && replay.Products[1].CreditBalances[1].UsedMinor == 600, "Kane import replay does not charge twice");
+Reject(() => FinanceRules.Apply(beforeImport, owner, importCommand with { Transactions = [kaneClp, kaneUsd with { IncludedOnReferenceDate = null }] }), "Kane import requires a same-day decision");
+Reject(() => FinanceRules.Apply(beforeImport, owner, importCommand with { Transactions = [kaneClp, kaneUsd with { ProductId = FinanceRules.Initial(other).Products[0].Id }] }), "Kane import rejects another owner's product");
+Reject(() => FinanceRules.Apply(imported, owner, importCommand with { Transactions = [kaneUsd with { Amount = new("USD", -351) }] }), "Kane import rejects a conflicting replay");
+Reject(() => FinanceRules.Apply(beforeImport, owner, new(0, "create-movement") { Transactions = [kaneUsd with { Source = "manual" }] }), "Manual USD entry is still rejected");
+var editedImport = FinanceRules.Apply(imported, owner, new(0, "edit-movement") { MovementId = kaneUsd.Id, Edit = new("Nombre ficticio") });
+Check(editedImport.Transactions.Single(t => t.Id == kaneUsd.Id).Name == "Nombre ficticio", "Kane import stays editable for descriptive fields");
+Reject(() => FinanceRules.Apply(imported, owner, new(0, "edit-movement") { MovementId = kaneUsd.Id,
+    Edit = new("Gasto ficticio", Financial: new("2026-12-18", 350, "expense", importCard.Id)) }), "Imported financial facts cannot be edited");
 Check(cash.AvailableBalance!.Minor==0&&d.Categories.Length==56,"Initial profile");
 Check(FinanceRules.Initial(other).Products[0].Id!=cash.Id,"Owner ids");
 Check(JsonSerializer.Deserialize<FinancialData>(JsonSerializer.Serialize(d,FinanceRules.Json),FinanceRules.Json)!.Categories.Length==56,"API contract roundtrip");

@@ -19,6 +19,7 @@ export type FinanceCommand =
   | { kind: 'delete-category'; categoryId: string }
   | { kind: 'base-categories' }
   | { kind: 'create-movement'; transactions: Transaction[] }
+  | KaneImportCommand
   | { kind: 'edit-movement'; movementId: string; edit: MovementEdit }
   | { kind: 'create-commitment' | 'update-commitment'; commitment: Commitment }
   | { kind: 'delete-commitment'; commitmentId:string }
@@ -28,6 +29,7 @@ export type FinanceCommand =
   | { kind: 'reference-inclusion'; movementId:string; includedOnReferenceDate:boolean }
   | { kind: 'record-statement'; productId: string; statement: CreditStatement; editingDate?: string }
   | { kind: 'reset' };
+export type KaneImportCommand = { kind: 'import-kane-expenses'; transactions: Transaction[] };
 
 export class ApiError extends Error {
   readonly status: number;
@@ -66,4 +68,6 @@ export const financeApi = {
   load: (owner: string) => request<FinancialSnapshot>('/finance', 'GET', undefined, owner),
   execute: (owner: string, revision: number, command: FinanceCommand) =>
     request<FinancialSnapshot>('/finance/commands', 'POST', { ...command, revision }, owner),
+  previewKaneImport: (owner: string, revision: number, command: KaneImportCommand) =>
+    request<FinancialSnapshot>('/finance/commands', 'POST', { ...command, revision, preview: true }, owner),
 };

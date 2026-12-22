@@ -36,7 +36,10 @@ public static class FinanceEndpoints
         if(command.Revision!=profile.Revision)return Conflict();
         try
         {
+            if (command.Preview && command.Kind != "import-kane-expenses")
+                return Results.Problem(statusCode:400,detail:"Esta operación no admite vista previa.");
             var next=FinanceRules.Apply(profile.Data,session.AccountId,command);
+            if (command.Preview) return Results.Ok(new FinancialSnapshot(profile.Revision,next));
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             if (!await FinancialRepository.Advance(db,session.AccountId,profile.Revision,ct)) return Conflict();
             await FinancialRepository.Write(db,session.AccountId,next,ct);

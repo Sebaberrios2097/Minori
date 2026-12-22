@@ -110,6 +110,10 @@ El Dockerfile multietapa compila React y ASP.NET Core y sirve ambos desde una im
 
 El comando `save-product` acepta `linkedLine` opcional únicamente junto al producto de depósito que se crea o configura; ambos se persisten en una sola actualización bajo el propietario autenticado y su revisión. El saldo observado de depósito es firmado si dispone de línea activa en la moneda. Las reglas del servidor validan el saldo combinado por cuenta sin trasladar automáticamente el gasto a la línea. La API impide altas independientes y la desvinculación de líneas ya vinculadas.
 
+### Importación de Kane
+
+Desde Configuración se pueden importar gastos en CLP y USD de un archivo local de Kane con sus productos. La interfaz omite los traspasos, sugiere asociaciones que el usuario puede revisar y pide confirmar los gastos del día de referencia. Envía solo las transacciones elegidas al comando `import-kane-expenses`. `preview: true` simula el lote y devuelve el agregado resultante con la misma revisión. La confirmación usa esa revisión, aplica los mismos controles y persiste todas las filas en una transacción. La identidad `kane-<id>` por propietario evita duplicar gastos al repetir el archivo. El servidor de Minori recibe los gastos seleccionados desde la sesión del usuario.
+
 ### Estados de tarjeta
 
 `Product.cardBlocked` y `Product.cardDelinquency` son opcionales, exclusivos de tarjetas de crédito. `save-product` persiste los estados manuales bajo la revisión y propietario actuales; omitirlos equivale a desbloqueada y detección automática. Los valores permitidos de mora son `automatic`, `overdue` y `current`. La detección de posible mora es derivada en React, no un estado bancario guardado. No modifica reglas de movimientos o saldos.

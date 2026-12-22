@@ -66,6 +66,7 @@ No se acepta reemplazo completo del perfil desde el cliente; únicamente estos c
 | delete-category | categoryId |
 | base-categories | ninguno |
 | create-movement | transactions (uno o un par vinculado) |
+| import-kane-expenses | transactions (1 a 1000 gastos de origen `kane` en CLP o USD, ID `kane-<id>` y producto propio); `preview: true` simula el lote sin avanzar la revisión |
 | edit-movement | movementId, edit |
 | create-commitment | commitment |
 | record-statement | productId, statement, editingDate opcional |

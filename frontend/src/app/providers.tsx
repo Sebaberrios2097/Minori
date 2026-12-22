@@ -129,7 +129,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
   return <SessionContext.Provider value={{ user: state?.user ?? null, loading, sessionError, sessionValid, invalidateSession, signIn, register, changeAlias, signOut }}>{children}</SessionContext.Provider>;
 }
 export const useSession = () => { const context = useContext(SessionContext); if (!context) throw new Error('SessionProvider requerido'); return context; };
-const DataContext = createContext<{ data: FinancialData; update: (command: FinanceCommand) => Promise<FinancialData>; reset: () => Promise<void>; saving: boolean; movementDraft: MovementDraft | null; setMovementDraft: (draft: MovementDraft | null) => void } | null>(null);
+const DataContext = createContext<{ data: FinancialData; revision: number; update: (command: FinanceCommand, expectedRevision?: number) => Promise<FinancialData>; reset: () => Promise<void>; saving: boolean; movementDraft: MovementDraft | null; setMovementDraft: (draft: MovementDraft | null) => void } | null>(null);
 export function DataProvider({ userId, children }: PropsWithChildren<{ userId: string }>) {
   const [snapshot, setSnapshot] = useState<FinancialSnapshot | null>(null);
   const current = useRef<FinancialSnapshot | null>(null);
@@ -150,9 +150,10 @@ export function DataProvider({ userId, children }: PropsWithChildren<{ userId: s
     });
     return () => { active = false; };
   }, [userId, reload]);
-  const update = async (command: FinanceCommand) => {
+  const update = async (command: FinanceCommand, expectedRevision?: number) => {
     if (pending.current) throw new Error('Espera a que termine la operación anterior.');
     if (!sessionValid() || !current.current) { invalidateSession(); throw new Error('Tu sesión terminó.'); }
+    if (expectedRevision !== undefined && expectedRevision !== current.current.revision) throw new Error('Tus registros cambiaron. Genera otra vista previa.');
     pending.current = true; setSaving(true); setStorageError('');
     try {
       const next = await financeApi.execute(userId, current.current.revision, command);
@@ -173,7 +174,7 @@ export function DataProvider({ userId, children }: PropsWithChildren<{ userId: s
     {storageError && <button className="button primary" onClick={() => setReload(n=>n+1)}>Reintentar</button>}
     <button className="button secondary" onClick={() => void signOut().catch(error => setStorageError(error.message))}>Cerrar sesión</button>
   </section></main>;
-  return <DataContext.Provider value={{ data: snapshot.data, update, saving, movementDraft, setMovementDraft, reset: async () => { await update({kind:'reset'}); setMovementDraft(null); } }}>
+  return <DataContext.Provider value={{ data: snapshot.data, revision: snapshot.revision, update, saving, movementDraft, setMovementDraft, reset: async () => { await update({kind:'reset'}); setMovementDraft(null); } }}>
     {saving && <div className="local-storage-notice" role="status">Guardando en el servidor...</div>}
     {storageError && <div className="local-storage-notice form-error" role="alert">{storageError} <button className="button secondary" onClick={() => setStorageError('')}>Cerrar aviso</button></div>}
     {children}

@@ -7,7 +7,7 @@ public static partial class FinanceRules
     static bool Internal(Transaction t) => t.Kind is "transfer" or "card-payment";
     static void ValidateTransaction(Transaction t,FinancialData d)
     {
-        Require(Id(t.Id)&&Text(t.Name,90)&&Text(t.Description,90)&&Optional(t.Note,200)&&Date(t.Date)&&t.Source=="manual"&&t.Amount!=null&&Currencies.Contains(t.Amount.Currency)&&Signed(t.Amount.Minor),"Movimiento inválido.");
+        Require(Id(t.Id)&&Text(t.Name,90)&&Text(t.Description,90)&&Optional(t.Note,200)&&Date(t.Date)&&(t.Source is "manual" or "kane")&&t.Amount!=null&&Currencies.Contains(t.Amount.Currency)&&Signed(t.Amount.Minor),"Movimiento inválido.");
         var p=FindProduct(d,t.ProductId);
         var kind=t.Kind;
         Require(kind is "expense" or "income" or "transfer" or "card-payment","Tipo de movimiento inválido.");
@@ -89,10 +89,36 @@ public static partial class FinanceRules
     static FinancialData CreateMovement(FinancialData d,Transaction[] entries)
     {
         Require(entries.Length is 1 or 2&&entries.All(t=>t!=null)&&entries.Select(t=>t.Id).Distinct().Count()==entries.Length&&!entries.Any(t=>d.Transactions.Any(o=>o.Id==t.Id)),"Identificadores de movimiento inválidos o duplicados.");
-        foreach(var t in entries){ValidateTransaction(t,d);Require(t.Amount.Currency=="CLP","Los nuevos movimientos manuales son en CLP.");Require(t.InstallmentPlan==null||t.InstallmentPlan.PaidCount==0||!ImpactsBalance(FindProduct(d,t.ProductId),t),"Las cuotas ya pagadas requieren una compra incluida en el saldo de referencia.");}
+        foreach(var t in entries){ValidateTransaction(t,d);Require(t.Source=="manual"&&t.Amount.Currency=="CLP","Los nuevos movimientos manuales son en CLP.");Require(t.InstallmentPlan==null||t.InstallmentPlan.PaidCount==0||!ImpactsBalance(FindProduct(d,t.ProductId),t),"Las cuotas ya pagadas requieren una compra incluida en el saldo de referencia.");}
         if(entries.Length==2){Require(entries.All(Internal),"Solo una transferencia admite dos registros.");ValidatePair(entries[0],entries[1],d);}
         else Require(!Internal(entries[0]),"La transferencia requiere una contraparte.");
         return ApplyDeltas(d,[],entries) with {Transactions=[..entries,..d.Transactions]};
+    }
+    static FinancialData ImportKaneExpenses(FinancialData data, Transaction[] entries)
+    {
+        Require(entries.Length is > 0 and <= 1000, "Selecciona entre 1 y 1000 gastos de Kane.");
+        var existing = data.Transactions.ToDictionary(t => t.Id, StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var added = new List<Transaction>();
+        foreach (var entry in entries)
+        {
+            Require(entry is not null && Id(entry.Id) && entry.Id.StartsWith("kane-", StringComparison.Ordinal)
+                && entry.Id.Length > 5 && seen.Add(entry.Id) && entry.Source == "kane" && entry.Kind == "expense"
+                && entry.Amount?.Currency is "CLP" or "USD" && entry.InstallmentPlan is null && entry.CommitmentLink is null,
+                "El lote contiene un gasto de Kane inválido o repetido.");
+            if (existing.TryGetValue(entry!.Id, out var previous))
+            {
+                Require(previous.Source == "kane" && previous.ProductId == entry.ProductId && previous.Amount == entry.Amount
+                    && previous.Date == entry.Date, "Un gasto de Kane ya existe con otra cuenta, fecha o monto.");
+                continue;
+            }
+            ValidateTransaction(entry, data);
+            var product = FindProduct(data, entry.ProductId);
+            Require((product.BalanceReferenceDate == entry.Date) == entry.IncludedOnReferenceDate.HasValue,
+                "Indica si cada gasto del día de referencia está incluido en el saldo observado.");
+            added.Add(entry);
+        }
+        return ApplyDeltas(data, [], added.ToArray()) with { Transactions = [..added, ..data.Transactions] };
     }
     static FinancialData EditMovement(FinancialData d,string? id,MovementEdit edit)
     {
@@ -102,6 +128,7 @@ public static partial class FinanceRules
         Transaction[] before=[t],after=[updated];
         if(edit.Financial is {} f)
         {
+            Require(t.Source=="manual","Los datos financieros de un gasto importado se conservan.");
             Require(t.InstallmentPlan==null,"Edita el plan de cuotas por separado.");
             Require(Date(f.Date)&&Positive(f.Minor),"Fecha o monto inválido.");
             var source=FindProduct(d,f.ProductId);

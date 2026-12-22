@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, Download, Eye, EyeOff, LockKeyhole, Moon, ShieldCheck, Sun, UserRound } from 'lucide-react';
 import { useData, useSession, useTheme } from '../app/providers';
 import { accountApi, financeApi /* , LEGAL_VERSION, ApiError */ } from '../data/account-api';
+import { KaneImport } from './kane-import';
 
 import type { AccountInfo } from '../data/account-api';
 import { Brand, SideDrawer, ThemeButton } from '../components/ui';
@@ -154,6 +155,7 @@ export function Settings() {
         {/* <div className="settings-links"><Link to="/privacidad">Política de privacidad <ArrowRight size={17}/></Link><Link to="/terminos">Términos y condiciones <ArrowRight size={17}/></Link></div> */}
         {/* <div className="setting-row"><div><strong>Declaración de mayoría de edad</strong><p>Autodeclaración, no verificación · {date(info.evidence.adult.recordedAt)}</p><p>Términos y privacidad v{info.evidence.terms.version} aceptados · {date(info.evidence.terms.recordedAt)}</p></div></div> */}
         <div className="setting-row"><div><strong>Exportar datos</strong><p>Descarga un archivo JSON de tu perfil.</p></div><button className="button secondary" onClick={exportData}><Download size={17}/> Exportar</button></div>
+        <KaneImport/>
         <div className="setting-row"><div><strong>Vaciar registros financieros</strong><p>Conserva la cuenta y restablece solo el efectivo base de $0.</p></div><button className="button danger-outline" onClick={() => setConfirm('reset')}>Restablecer</button></div>
         <div className="setting-row"><div><strong>Eliminar cuenta</strong><p>Elimina esta cuenta, sus sesiones y registros financieros del servidor.</p></div><button className="button danger-outline" onClick={() => { setDeletePassword(''); setConfirm('delete'); }}>Eliminar</button></div>
         {notice && <p className="success-message" role="status"><CheckCircle2 size={17}/>{notice}</p>}

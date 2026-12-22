@@ -63,7 +63,7 @@ export type CommitmentLink = { commitmentId:string; minor:number; refund:boolean
 export interface Transaction {
   id: string; productId: string; name: string; description: string; note?: string;
   amount: Money; date: string; processingDate?: string; kind: TransactionKind;
-  categoryId?: string; source: ProductSource; externalId?: string; counterpartId?: string;
+  categoryId?: string; source: ProductSource | 'kane'; externalId?: string; counterpartId?: string;
   billingStatus?: 'billed' | 'unbilled' | 'default'; originalAmount?: Money;
   installments?: { currentCount: number; totalCount: number; remainingCount: number; originalAmount?: Money; currentAmount?: Money; totalFinalAmount?: Money };
   observedAt?: string;

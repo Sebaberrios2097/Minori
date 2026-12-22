@@ -77,7 +77,7 @@ function MovementDetail({transaction:t,onSaved}:{transaction:Transaction;onSaved
   const details=[
     ['Glosa registrada',t.description||t.name],
     ['Fecha del movimiento',longDate(t.date)],
-    ['Origen',t.source==='manual'?'Registro manual':'Okaname'],
+    ['Origen',t.source==='manual'?'Registro manual':t.source==='kane'?'Kane':'Okaname'],
     ['Efecto en saldo',impactsBalance(product,t.date,t.includedOnReferenceDate)?'Afecta saldo o cupo':'Histórico · incluido en saldo'],
     ...(t.originalAmount?[['Monto original',formatMoney(t.originalAmount)+' '+t.originalAmount.currency]]:[]),
     ...(t.processingDate?[['Fecha de procesamiento',longDate(t.processingDate)]]:[]),

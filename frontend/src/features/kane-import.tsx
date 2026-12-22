@@ -1,0 +1,168 @@
+import { useState } from 'react';
+import { useData, useSession } from '../app/providers';
+import { financeApi, type KaneImportCommand } from '../data/account-api';
+import { isAssignableCategory } from '../domain/categories';
+import { formatMoney, productLabel } from '../domain/finance';
+import { isMovementProduct, parseMovementMinor } from '../domain/movements';
+import type { FinancialData, Money, Transaction } from '../domain/models';
+
+type KaneExpense = { id: string; name: string; productId: string; productName: string; date: string; amount: Money; categoryName?: string };
+type KaneProduct = { id: string; name: string; institutionName?: string; numberLast4?: string };
+type KaneFile = { expenses: KaneExpense[]; products: KaneProduct[]; transfers: number };
+const normalize = (value: string) => value.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
+const importError = (error: unknown) => error instanceof Error ? error.message : 'No se pudo completar la importación.';
+
+function readFile(value: unknown): KaneFile {
+  if (!object(value) || !Array.isArray(value.expenses) || !Array.isArray(value.products)) throw new Error('Elige un JSON de Kane con los gastos y sus productos.');
+  const expenses: KaneExpense[] = [];
+  const seen = new Set<string>();
+  let transfers = 0;
+  for (const [index, row] of value.expenses.entries()) {
+    if (object(row) && row.isTransfer === true) { transfers++; continue; }
+    if (!object(row) || row.isTransfer !== false || typeof row.id !== 'string' || !/^[a-zA-Z0-9_-]{1,145}$/.test(row.id)
+      || seen.has(row.id) || typeof row.name !== 'string' || !row.name.trim() || typeof row.productId !== 'string' || !row.productId
+      || typeof row.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(row.date)
+      || (row.currency !== 'CLP' && row.currency !== 'USD') || typeof row.amount !== 'number' || row.amount >= 0
+      || (row.currency === 'CLP' && !Number.isSafeInteger(row.amount))) throw new Error(`Revisa el gasto de Kane en la fila ${index + 1}.`);
+    const minor = parseMovementMinor(String(-row.amount), row.currency);
+    if (!Number.isSafeInteger(minor)) throw new Error(`El monto de la fila ${index + 1} no tiene una precisión válida.`);
+    seen.add(row.id);
+    expenses.push({ id: `kane-${row.id}`, name: row.name.trim(), productId: row.productId,
+      productName: typeof row.productName === 'string' ? row.productName : 'Producto de Kane', date: row.date,
+      amount: { minor: -minor, currency: row.currency }, categoryName: typeof row.categoryName === 'string' ? row.categoryName : undefined });
+  }
+  if (!expenses.length || expenses.length > 1000) throw new Error('El archivo debe contener entre 1 y 1000 gastos en CLP o USD.');
+  const products: KaneProduct[] = value.products.flatMap(p => object(p) && typeof p.id === 'string' && typeof p.name === 'string' ? [{
+    id: p.id, name: p.name, institutionName: typeof p.institutionName === 'string' ? p.institutionName : undefined,
+    numberLast4: typeof p.numberLast4 === 'string' ? p.numberLast4 : undefined,
+  }] : []);
+  return { expenses, products, transfers };
+}
+
+function balanceChanges(before: FinancialData, after: FinancialData) {
+  return before.products.flatMap(product => {
+    const next = after.products.find(p => p.id === product.id);
+    if (!next) return [];
+    const name = product.alias ?? product.name;
+    const changes = product.creditBalances.flatMap(balance => {
+      const updated = next.creditBalances.find(b => b.currency === balance.currency);
+      return updated && updated.usedMinor !== balance.usedMinor ? [{ name, label: 'cupo utilizado', currency: balance.currency, before: balance.usedMinor, after: updated.usedMinor }] : [];
+    });
+    if (product.availableBalance && next.availableBalance && product.availableBalance.minor !== next.availableBalance.minor) {
+      changes.push({ name, label: 'saldo', currency: product.availableBalance.currency, before: product.availableBalance.minor, after: next.availableBalance.minor });
+    }
+    return changes;
+  });
+}
+
+export function KaneImport() {
+  const { user } = useSession();
+  const { data, revision, update } = useData();
+  const [file, setFile] = useState<KaneFile>();
+  const [mapping, setMapping] = useState<Record<string, string>>({});
+  const [included, setIncluded] = useState<Partial<Record<string, boolean>>>({});
+  const [preview, setPreview] = useState<{ command: KaneImportCommand; revision: number; result: FinancialData }>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const persisted = new Set(data.transactions.map(t => t.id));
+  const pending = file?.expenses.filter(row => !persisted.has(row.id)) ?? [];
+  const productIds = [...new Set(pending.map(row => row.productId))];
+  const optionsFor = (id: string, rows: KaneExpense[]) => data.products.filter(p => rows.filter(row => row.productId === id).every(row => isMovementProduct(p, 'expense', row.amount.currency)));
+  const matchingManual = new Map<string, number>();
+  for (const t of data.transactions) {
+    if (t.source !== 'manual' || t.kind !== 'expense') continue;
+    const key = JSON.stringify([t.productId, t.date, t.amount.currency, t.amount.minor, normalize(t.name)]);
+    matchingManual.set(key, (matchingManual.get(key) ?? 0) + 1);
+  }
+  const rows = pending.filter(row => {
+    const key = JSON.stringify([mapping[row.productId], row.date, row.amount.currency, row.amount.minor, normalize(row.name.slice(0, 90))]);
+    const remaining = matchingManual.get(key) ?? 0;
+    if (!remaining) return true;
+    matchingManual.set(key, remaining - 1);
+    return false;
+  });
+  const referenceRows = rows.filter(row => data.products.find(p => p.id === mapping[row.productId])?.balanceReferenceDate === row.date);
+  const mappingsValid = productIds.every(id => optionsFor(id, pending).some(p => p.id === mapping[id]));
+  const clearPreview = () => { setPreview(undefined); setError(''); setNotice(''); };
+  async function act(action: () => Promise<void>) {
+    setBusy(true); setError('');
+    try { await action(); } catch (err) { setError(importError(err)); } finally { setBusy(false); }
+  }
+  function load(input: File) {
+    clearPreview(); setFile(undefined); setMapping({}); setIncluded({});
+    void act(async () => {
+      if (input.size > 5 * 1024 * 1024) throw new Error('El archivo supera el límite de 5 MB.');
+      const next = readFile(JSON.parse(await input.text()) as unknown);
+      const suggestions: Record<string, string> = {};
+      for (const id of new Set(next.expenses.map(row => row.productId))) {
+        const source = next.products.find(p => p.id === id);
+        if (!source) continue;
+        const compatible = optionsFor(id, next.expenses).filter(p =>
+          normalize(p.institutionName ?? '') === normalize(source.institutionName ?? '')
+          && (normalize(p.name) === normalize(source.name) || (!!source.numberLast4 && p.last4 === source.numberLast4)));
+        if (compatible.length === 1) suggestions[id] = compatible[0].id;
+      }
+      setMapping(suggestions); setFile(next);
+    });
+  }
+  function requestPreview() {
+    if (!user) return;
+    setPreview(undefined);
+    void act(async () => {
+      const transactions: Transaction[] = rows.map(row => {
+        const categoryName = row.categoryName;
+        const category = categoryName ? data.categories.filter(c => normalize(c.name) === normalize(categoryName) && isAssignableCategory(data.categories, c.id, 'expense')) : [];
+        const name = row.name.slice(0, 90);
+        return { id: row.id, productId: mapping[row.productId], date: row.date, amount: row.amount, name,
+          description: name, source: 'kane', kind: 'expense', categoryId: category.length === 1 ? category[0].id : undefined,
+          note: row.categoryName && category.length !== 1 ? `Categoría en Kane: ${row.categoryName}`.slice(0, 200) : undefined,
+          includedOnReferenceDate: referenceRows.some(candidate => candidate.id === row.id) ? included[row.id] : undefined };
+      });
+      const command: KaneImportCommand = { kind: 'import-kane-expenses', transactions };
+      if (new Blob([JSON.stringify(command)]).size > 500 * 1024) throw new Error('El lote supera el tamaño permitido. Divide el archivo en partes.');
+      const next = await financeApi.previewKaneImport(user.id, revision, command);
+      setPreview({ command, revision: next.revision, result: next.data });
+    });
+  }
+  const changes = preview?.revision === revision ? balanceChanges(data, preview.result) : [];
+  return <details className="form-stack">
+    <summary>Importar gastos de Kane</summary>
+    <fieldset className="form-stack kane-import-fields" aria-label="Importación de gastos" disabled={busy}>
+      <label>Archivo JSON de Kane<input type="file" accept="application/json,.json" onChange={event => { const selected = event.currentTarget.files?.[0]; if (selected) load(selected); event.currentTarget.value = ''; }}/></label>
+      {file && <>
+        <p>{file.expenses.length} gastos en el archivo · {file.transfers} traspasos omitidos · {file.expenses.length - pending.length} ya importados.</p>
+        {productIds.map(id => {
+          const source = file.products.find(p => p.id === id);
+          const related = pending.filter(row => row.productId === id);
+          return <label key={id}>{[source?.institutionName, source?.name ?? related[0].productName, source?.numberLast4 && `•••• ${source.numberLast4}`].filter(Boolean).join(' · ')} ({related.length})
+            <select value={mapping[id] ?? ''} onChange={event => { const value = event.target.value; clearPreview(); setIncluded(old => Object.fromEntries(Object.entries(old).filter(([rowId]) => !related.some(row => row.id === rowId)))); setMapping(old => ({ ...old, [id]: value })); }}>
+              <option value="">Selecciona el producto en Minori</option>
+              {optionsFor(id, pending).map(p => <option key={p.id} value={p.id}>{p.alias ?? p.name} · {p.institutionName ?? productLabel[p.type]}{p.last4 ? ` · •••• ${p.last4}` : ''}</option>)}
+            </select>
+          </label>;
+        })}
+        {pending.length > rows.length && <p>{pending.length - rows.length} coincidencias exactas con gastos manuales se omitirán.</p>}
+        {referenceRows.length > 0 && <p>Indica cuáles de estos gastos ya estaban incluidos en el saldo o cupo del día de referencia.</p>}
+        {referenceRows.map(row => <label key={row.id}>{row.date} · {row.name} · {formatMoney(row.amount)}
+          <select value={included[row.id] === undefined ? '' : String(included[row.id])} onChange={event => { const value = event.target.value; clearPreview(); setIncluded(old => ({ ...old, [row.id]: value ? value === 'true' : undefined })); }}>
+            <option value="">Selecciona una opción</option><option value="true">Ya incluido en el saldo observado</option><option value="false">Aplicar al saldo</option>
+          </select>
+        </label>)}
+        <button type="button" className="button secondary" disabled={!rows.length || !mappingsValid || referenceRows.some(row => included[row.id] === undefined)} onClick={requestPreview}>Validar vista previa</button>
+      </>}
+      {preview && preview.revision === revision && <>
+        <p>{preview.command.transactions.filter(t => t.amount.currency === 'CLP').length} gastos en CLP y {preview.command.transactions.filter(t => t.amount.currency === 'USD').length} en USD listos para importar.</p>
+        {changes.length > 0 ? <ul>{changes.map(change => <li key={`${change.name}-${change.currency}-${change.label}`}>{change.name}, {change.label}: {formatMoney({ minor: change.before, currency: change.currency })} → {formatMoney({ minor: change.after, currency: change.currency })}</li>)}</ul> : <p>El lote no cambia saldos ni cupos.</p>}
+        <button type="button" className="button primary" onClick={() => void act(async () => {
+          await update(preview.command, preview.revision); setPreview(undefined); setNotice(`Se importaron ${preview.command.transactions.length} gastos de Kane.`);
+        })}>Importar gastos</button>
+      </>}
+      {preview && preview.revision !== revision && <p role="status">Los registros cambiaron. Genera otra vista previa.</p>}
+    </fieldset>
+    {busy && <p role="status">Procesando importación…</p>}
+    {notice && <p role="status">{notice}</p>}
+    {error && <p className="form-error" role="alert">{error}</p>}
+  </details>;
+}
