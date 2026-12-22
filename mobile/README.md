@@ -1,6 +1,6 @@
 # Minori Android — incremento de desarrollo
 
-Cliente React Native + Expo (SDK 58, React Native 0.88.2), independiente del frontend web. El ID `cl.byteseb.minori.dev` es exclusivo del cliente de desarrollo local; el ID confirmado para APK de pruebas y distribución es `cl.byteseb.minori`. No hay APK publicado todavía.
+Cliente React Native + Expo (SDK 58, React Native 0.88.2), independiente del frontend web. El ID `cl.byteseb.minori.dev` es exclusivo del cliente de desarrollo local; el ID confirmado para APK de pruebas y distribución es `cl.byteseb.minori`. La primera release firmada `0.1.0` se publicó en GitHub.
 
 ## Arranque en Windows
 
@@ -56,13 +56,17 @@ La clave de firma debe conservarse fuera del repositorio, incluyendo copia de re
 - Resumen, cuentas por tipo y detalle (incluidos cierres confirmados), movimientos por mes/tipo y detalle, proyección de vencimientos CLP, compromisos agrupados usando el dominio de web. Los módulos son inicialmente de consulta. No hay operaciones financieras de escritura expuestas en UI; el adaptador HTTP ya define la forma del comando con revisión y no hace reintentos automáticos.
 - Actualización manual y al volver al primer plano, manejo de errores HTTP y cierre de sesión. Si falla la revocación, no se muestran datos y se puede reintentar el cierre. No existe modo offline ni se sincronizan datos hacia una base local.
 
+## Segundo incremento: alta de movimientos
+
+Desde Movimientos se pueden registrar gastos, ingresos y transferencias en CLP, incluidos pagos de tarjetas y líneas de crédito, con nombre, fecha, nota, subcategoría opcional y productos compatibles. El formulario distingue movimientos históricos con fecha de referencia y admite conservar un borrador en memoria al salir. El comando existente `create-movement` recibe una revisión y uno o dos registros con identificadores generados una sola vez; la API aplica los saldos y cupos y devuelve el agregado actualizado. Ante conflicto o respuesta incierta se consulta al servidor y se comprueban esos identificadores antes de permitir otro intento manual. Se debe probar el flujo completo en Android; edición, cuotas y vínculos a compromisos quedan para incrementos posteriores.
+
 Se reutilizan directamente módulos TS puros de `frontend/src/domain`, y los tipos de `frontend/src/data/account-api.ts` (solo importación de tipos). Metro observa la carpeta de dominio; no importa UI web. La API de ASP.NET Core y PostgreSQL siguen intactas. La extracción a `packages/` se hará cuando exista una compilación y pruebas nativas verificadas.
 
 ## Pendiente antes de un APK utilizable
 
-- Confirmar compilación Gradle, Android mínimo y pruebas de interfaz en emulador/Android real. La instalación con lockfile, compatibilidad Expo, TypeScript, pruebas de dominio y exportación Metro ya se han verificado.
+- La compilación Gradle y firma de la primera release se completaron en CI. Confirmar instalación, interfaz y flujos en emulador/Android real.
 - Validar cookies, aislamiento, revocación, reanudación y conectividad contra API de pruebas. Si el transporte no es adecuado, definir un contrato nativo revocable separado sin debilitar la seguridad web.
-- Portar formularios y mutaciones: registro, cuentas, movimientos y sus cuotas/abonos, categorías, compromisos, facturación y conciliación. Completar calendario, simulaciones, personalización, accesibilidad y ajustes.
+- Portar formularios y mutaciones restantes: registro, cuentas, edición de movimientos y sus cuotas/abonos, categorías, compromisos, facturación y conciliación. Completar calendario, simulaciones, personalización, accesibilidad y ajustes.
 - Probar la primera release firmada y actualización real de una versión a otra sobre un dispositivo. Implementar enlaces de invitación de acuerdo a [mobile-plan.md](../docs/mobile-plan.md).
 
 `npm test` funciona con Node 24 sin instalar Expo; usa datos sintéticos y respuestas HTTP simuladas para verificar el contrato y la reutilización de cálculos. No representa una prueba de conexión ni validación de Android.

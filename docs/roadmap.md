@@ -40,7 +40,7 @@ Este documento es el registro vivo de funcionalidades de Minori. `[x]` indica un
 
 ### Aplicación móvil Android
 
-> Avance (22-12-2026): cliente Android inicial en `mobile/`, con navegación nativa, prototipo de sesión y consultas de los módulos principales. Dependencias fijadas, pruebas de dominio y exportación Metro verificadas. Se preparó la landing, el actualizador nativo y el workflow de releases públicas de prueba `0.x` hasta `1.0`. Pendiente validar sesión, instalación y actualización en Android; las funcionalidades de escritura y distribución aún no están completas.
+> Avance (22-12-2026): cliente Android inicial en `mobile/`, con navegación nativa, prototipo de sesión y consultas de los módulos principales. Se publicó el APK firmado `0.1.0` mediante el workflow de releases públicas de prueba. El segundo incremento agrega el registro de gastos, ingresos y transferencias CLP, incluidos pagos de crédito. Pendiente validar sesión, escrituras, instalación y actualización en Android y completar los formularios restantes.
 
 Plan de trabajo propuesto: [Plan de desarrollo de Minori para Android](mobile-plan.md). El stack, la distribución privada y los criterios de entrega quedan pendientes de aprobación; no se considera implementado ninguno de los puntos por documentar el plan.
 

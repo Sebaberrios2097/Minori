@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import type { AccountSession, FinancialSnapshot } from '../../frontend/src/data/account-api';
+import type { Transaction } from '../../frontend/src/domain/models';
 import { ApiError, createApi, type MobileApi } from './api';
 
 const message = (error: unknown) => error instanceof Error ? error.message : 'No se pudo completar la solicitud.';
@@ -15,10 +16,10 @@ export function useMinoriSession() {
   const apiRef = useRef<MobileApi | null>(null);
   const getApi = () => apiRef.current ??= createApi(process.env.EXPO_PUBLIC_MINORI_API_ORIGIN ?? '');
   const run = useCallback(async (work: () => Promise<void>) => {
-    if (lock.current) return;
+    if (lock.current) return false;
     lock.current = true; setBusy(true); setError('');
-    try { await work(); }
-    catch (e) { setError(message(e)); }
+    try { await work(); return true; }
+    catch (e) { setError(message(e)); return false; }
     finally { lock.current = false; setBusy(false); }
   }, []);
   const verify = async (api: MobileApi, expected: AccountSession) => {
@@ -58,6 +59,53 @@ export function useMinoriSession() {
       throw e;
     }
   }), [account, run]);
+  const createMovement = (transactions: Transaction[]) => run(async () => {
+    if (!account || !snapshot) throw new Error('Actualiza los datos antes de guardar.');
+    const api = getApi();
+    const owner = account.user.id;
+    const containsMovement = (current: FinancialSnapshot) => {
+      const existing = transactions.map(t => current.data.transactions.find(saved => saved.id === t.id));
+      if (existing.every(t => !t)) return false;
+      if (!existing.every((saved, i) => {
+        const requested = transactions[i];
+        return saved && saved.kind === requested.kind && saved.productId === requested.productId && saved.date === requested.date &&
+          saved.amount.currency === requested.amount.currency && saved.amount.minor === requested.amount.minor && saved.counterpartId === requested.counterpartId &&
+          saved.name === requested.name && (saved.note ?? '') === (requested.note ?? '') && (saved.categoryId ?? '') === (requested.categoryId ?? '') &&
+          !!saved.includedOnReferenceDate === !!requested.includedOnReferenceDate;
+      })) throw new Error('Este borrador está asociado a un registro existente. Revisa tus movimientos antes de crear otro.');
+      return true;
+    };
+    const accept = (verified: AccountSession, current: FinancialSnapshot) => {
+      if (verified.session.expiresAt <= Date.now()) throw new ApiError(401, 'Tu sesión expiró.');
+      setAccount(verified); setSnapshot(current);
+    };
+    try {
+      const verified = await verify(api, account);
+      if (containsMovement(snapshot)) return;
+      const next = await api.execute(owner, snapshot.revision, { kind: 'create-movement', transactions });
+      accept(verified, next);
+    } catch (e) {
+      if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
+        setSnapshot(null); setAccount(null); throw e;
+      }
+      // A failed response may arrive after the server committed the command.
+      // Reconcile by client-generated IDs before allowing another manual attempt.
+      if (!(e instanceof ApiError) || e.status === 409 || e.status >= 500) {
+        setSnapshot(null);
+        try {
+          const verified = await verify(api, account);
+          const latest = await api.load(owner);
+          accept(verified, latest);
+          if (containsMovement(latest)) return;
+        } catch (recovery) {
+          if (recovery instanceof ApiError && (recovery.status === 401 || recovery.status === 403)) setAccount(null);
+          throw new Error('No se pudo confirmar el registro. Actualiza los datos y revisa tus movimientos antes de continuar.');
+        }
+        throw new Error('No se confirmó el registro. Los datos se actualizaron; revísalos antes de volver a guardar.');
+      }
+      throw e;
+    }
+  });
   const logout = () => run(async () => {
     const owner = account?.user.id ?? pendingLogout;
     setAccount(null); setSnapshot(null);
@@ -89,5 +137,5 @@ export function useMinoriSession() {
     }, Math.max(0, account.session.expiresAt - Date.now()));
     return () => clearTimeout(timer);
   }, [account]);
-  return { account, snapshot, busy, error, pendingLogout, login, refresh, logout };
+  return { account, snapshot, busy, error, pendingLogout, login, refresh, logout, createMovement };
 }
