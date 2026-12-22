@@ -34,6 +34,10 @@ public record Product(string Id, string Name, string Country, string Type, strin
     public Appearance? Appearance { get; init; }
     public bool? SystemManaged { get; init; }
     public string? BalanceReferenceDate { get; init; }
+    public string? OkanameKey { get; init; }
+    public DateTimeOffset? ObservedAt { get; init; }
+    public string? ArtworkUrl { get; init; }
+    public bool? CalculatedBalance { get; init; }
 }
 public record InstallmentPlan(int TotalCount, int PaidCount, long FinancedMinor, string FirstPaymentDate);
 public record CommitmentLink(string CommitmentId, long Minor, bool Refund = false);
@@ -44,6 +48,8 @@ public record Transaction(string Id, string ProductId, string Name, string Descr
     public bool? IncludedOnReferenceDate { get; init; }
     public InstallmentPlan? InstallmentPlan { get; init; }
     public CommitmentLink? CommitmentLink { get; init; }
+    public string? OkanameKey { get; init; }
+    public string? BillingStatus { get; init; }
 }
 public record DueItem(string Id, [property:JsonIgnore(Condition=JsonIgnoreCondition.Never)] string? Date, long AmountMinor, long PaidMinor);
 public record Frequency(int Every, string Unit);
@@ -56,7 +62,7 @@ public record FinancialData(Product[] Products, Instrument[] Instruments, Transa
     string? DefaultMovementProductId = null);
 public record FinancialSnapshot(long Revision, FinancialData Data);
 public record FinancialEdit(string Date, long Minor, string Kind, string ProductId, string? DestinationId = null);
-public record MovementEdit(string Name, string? Note = null, string? CategoryId = null, FinancialEdit? Financial = null, bool UpdateCommitmentLink = false, CommitmentLink? CommitmentLink = null);
+public record MovementEdit(string Name, string? Note = null, string? CategoryId = null, FinancialEdit? Financial = null, bool UpdateCommitmentLink = false, CommitmentLink? CommitmentLink = null, string? ClassifyAs = null);
 public record FinanceCommand(long Revision, string Kind)
 {
     public Product? Product { get; init; }

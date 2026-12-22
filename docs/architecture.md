@@ -110,9 +110,11 @@ El Dockerfile multietapa compila React y ASP.NET Core y sirve ambos desde una im
 
 El comando `save-product` acepta `linkedLine` opcional únicamente junto al producto de depósito que se crea o configura; ambos se persisten en una sola actualización bajo el propietario autenticado y su revisión. El saldo observado de depósito es firmado si dispone de línea activa en la moneda. Las reglas del servidor validan el saldo combinado por cuenta sin trasladar automáticamente el gasto a la línea. La API impide altas independientes y la desvinculación de líneas ya vinculadas.
 
-### Lecturas de Okaname Persona
+### Lectura y conciliación de Okaname Persona
 
-`/api/v1/okaname` consulta el estado guardado y `/api/v1/okaname/refresh` vuelve a leerlo de Okaname. Ambos autorizan por sesión, `X-Minori-Owner` y el propietario configurado en el backend. La tabla SQL `okaname_snapshots` guarda un estado limitado por propietario, ambiente e institución y tiene eliminación en cascada al borrar la cuenta. Se escribe como un único estado después de completar la lectura; una solicitud anterior no sustituye una posterior. Los datos se muestran en **Cuentas → Okaname**. Las lecturas programadas, el arte de tarjetas y las variables se describen en [Okaname](okaname.md).
+`/api/v1/okaname` consulta la lectura guardada y `/api/v1/okaname/refresh` vuelve a obtenerla. Ambas rutas y `/api/v1/okaname/reconcile` autorizan por sesión, `X-Minori-Owner` y el propietario configurado en el backend. La tabla `okaname_snapshots` guarda la lectura completa por propietario, ambiente e institución y se limpia en cascada al borrar la cuenta. Una lectura anterior no sustituye a una posterior.
+
+Desde **Cuentas → Traer datos de Okaname**, la conciliación usa la fecha de la lectura y la revisión financiera para detectar cambios concurrentes. Devuelve las decisiones pendientes o guarda el agregado en una sola transacción al aplicar un plan completo. La migración `20261223130000_OkanameLedger` agrega la identidad externa por ambiente a productos y movimientos y persiste los metadatos observados en las tablas financieras. Ver [integración Okaname](okaname.md).
 
 ### Importación de Kane
 

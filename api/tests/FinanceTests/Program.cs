@@ -245,11 +245,16 @@ using(var db=new MinoriDb(new DbContextOptionsBuilder<MinoriDb>().UseNpgsql("Hos
     Check(db.Database.GetMigrations().Contains("20261219190000_CommitmentCards"),"Commitment card migration discoverable");
     var sql=db.GetService<IMigrator>().GenerateScript("20261219180000_CardStatuses","20261219190000_CommitmentCards");
     Check(sql.Contains("card_product_id")&&sql.Contains("FOREIGN KEY (account_id,card_product_id)")&&sql.Contains("cardProductId"),"Commitment cards SQL with owner-scoped reference and read/write");
+    Check(db.Database.GetMigrations().Contains("20261223130000_OkanameLedger"),"Okaname ledger migration discoverable");
+    var ledger=db.GetService<IMigrator>().GenerateScript("20261223120000_OkanameSnapshots","20261223130000_OkanameLedger");
+    Check(ledger.Contains("ux_financial_products_okaname")&&ledger.Contains("ux_transactions_okaname")
+        &&ledger.Contains("okanameKey")&&ledger.Contains("billingStatus"),"Okaname ledger SQL pairs owner-scoped keys with read/write");
 }
-var okanameOptions = new OkanameOptions { OwnerId = owner, PublicKey = "pk_test_fixture", SecretKey = "sk_test_fixture",
+var okanameOptions = new OkanameOptions { OwnerId = owner, Environment = "live", PublicKey = "pk_live_fixture", SecretKey = "sk_live_fixture",
     Institution = "CL_FIXTURE", LinkTokens = ["link_token_fixture"], ImageOrigins = ["https://assets.example.invalid"] };
-Check(okanameOptions.IsConfigured && !new OkanameOptions { OwnerId = owner, PublicKey = "pk_live_fixture", SecretKey = "sk_test_fixture" }.IsConfigured,
-    "Okaname does not mix live and test keys");
+Check(okanameOptions.IsConfigured && !new OkanameOptions { OwnerId = owner, Environment = "live", PublicKey = "pk_live_fixture", SecretKey = "sk_test_fixture" }.IsConfigured
+    && !new OkanameOptions { OwnerId = owner, PublicKey = "pk_live_fixture", SecretKey = "sk_live_fixture" }.IsConfigured,
+    "Okaname keys must match the configured environment, and live keys never run under the default sandbox");
 var handler = new SyntheticOkanameHandler();
 using var okanameHttp = new HttpClient(handler) { BaseAddress = new("https://api.okaname.ai/") };
 var okaname = new OkanameClient(okanameHttp, Options.Create(okanameOptions));
@@ -260,8 +265,90 @@ Check(bankSnapshot.To == new DateOnly(2026, 12, 21) && bankSnapshot.Movements.Le
 Check(bankSnapshot.Products.Single().ArtworkUrl == "https://assets.example.invalid/card.png"
     && bankSnapshot.Products.Single().LogoUrl is null && bankSnapshot.Movements[0].Amount == new Money("USD", -1633),
     "Okaname artwork follows its origin allowlist and Persona decimal amounts convert exactly");
-Check(handler.Requests.All(uri => uri.AbsolutePath is "/api/me/products" or "/api/me/transactions" or "/api/products")
+Check(handler.Requests.All(uri => uri.AbsolutePath is "/api/me/products" or "/api/me/transactions" or "/api/products"
+        or "/api/products/card-synthetic/credit-card-bills" or "/api/products/card-synthetic/transactions")
     && handler.Requests.Count(uri => uri.Query.Contains("offset=")) == 2, "Okaname uses read-only endpoints and explicit pagination");
+Check(bankSnapshot.HasBillingAccess && bankSnapshot.Bills is [
+        { ProductId: "card-synthetic", Currency: "USD", BilledMinor: 184057, MinimumPaymentMinor: 12010 } current,
+        { BilledMinor: 90000, MinimumPaymentMinor: null } previous]
+    && current.BillingDate == new DateOnly(2026, 12, 5) && current.DueDate == new DateOnly(2026, 12, 20)
+    && previous.BillingDate == new DateOnly(2026, 11, 5) && previous.DueDate is null,
+    "Okaname billing converts decimals, falls back to the closing date and discards impossible dues and currencies");
+Check(bankSnapshot.Movements.Single(m => m.Id == "fixture-0").IsTransfer == true
+    && bankSnapshot.Movements.Single(m => m.Id == "fixture-1").IsTransfer == false
+    && bankSnapshot.Movements.Single(m => m.Id == "fixture-2").IsTransfer is null,
+    "Okaname enrichment marks only the transfers it knows, leaving the rest to be classified in Minori");
+var observedAt = DateTimeOffset.Parse("2026-12-21T01:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
+OkanameProduct Feed(string id, string type, string name, string? last4, OkanameBalance[] balances, string? connection = null) =>
+    new(id, type, name, "Banco ficticio", last4, observedAt, "active", balances,
+        type == "credit-card" ? "https://assets.example.invalid/card.png" : null, null, connection);
+OkanameSnapshot Snapshot(OkanameProduct[] sources, OkanameMovement[] moves, OkanameBill[]? bills = null) =>
+    new(observedAt, new DateOnly(2026, 11, 22), new DateOnly(2026, 12, 21), sources, moves, 0, false, bills, bills != null);
+var feedCard = Feed("card-okaname", "credit-card", "Tarjeta Okaname", "4321", [new("CLP", 400000, 1000000, null, false)]);
+var feedDeposit = Feed("deposit-okaname", "depositary", "Cuenta Okaname", "1111", [new("CLP", -50000, null, null, false)], "conn-1");
+var feedLine = Feed("line-okaname", "credit-line", "Línea Okaname", null, [new("CLP", 200000, 300000, null, false)], "conn-1");
+var feedExpense = new OkanameMovement("move-expense", "card-okaname", new DateOnly(2026, 12, 18), "Compra ficticia", new("CLP", -15000), "unbilled", false);
+var feedTransfer = new OkanameMovement("move-transfer", "deposit-okaname", new DateOnly(2026, 12, 18), "Traspaso ficticio", new("CLP", -25000), null, true);
+var feedBill = new OkanameBill("card-okaname", "CLP", new DateOnly(2026, 12, 5), new DateOnly(2026, 12, 20), 600000, 60000);
+var wholeFeed = Snapshot([feedCard, feedDeposit, feedLine], [feedExpense, feedTransfer], [feedBill]);
+var brought = FinanceRules.ReconcileOkaname(d, owner, "live", wholeFeed);
+Check(brought.Data != null && (brought.NewProducts, brought.LinkedProducts, brought.NewMovements, brought.LinkedMovements, brought.Statements) == (3, 0, 2, 0, 1),
+    "Bringing Okaname data registers its products, movements and statements in Minori without extra questions");
+var broughtCard = brought.Data!.Products.Single(p => p.OkanameKey == "okaname-live-card-okaname");
+Check(broughtCard is { Type: "credit-card", Source: "okaname", InstitutionName: "Banco ficticio", Last4: "4321",
+        LastBillingDate: "2026-12-05", PaymentDueDate: "2026-12-20", ArtworkUrl: "https://assets.example.invalid/card.png" }
+    && broughtCard.CreditBalances.Single() is { Currency: "CLP", LimitMinor: 1000000, UsedMinor: 600000, AvailableMinor: 400000 }
+    && broughtCard.StatementAmounts!.Single() is { Currency: "CLP", BilledMinor: 600000, MinimumPaymentMinor: 60000 }
+    && broughtCard.StatementHistory is null, "The imported card keeps its observed quota and its billing in Minori's own fields");
+Check(brought.Data.Products.Single(p => p.OkanameKey == "okaname-live-deposit-okaname").AvailableBalance == new Money("CLP", -50000)
+    && brought.Data.Products.Single(p => p.OkanameKey == "okaname-live-line-okaname").LinkedDepositAccountId == "okaname-live-deposit-okaname",
+    "An observed deposit keeps its negative balance and the only line of its connection is linked to it");
+Check(brought.Data.Transactions.Single(t => t.OkanameKey == "okaname-live-move-expense") is { Kind: "expense", Source: "okaname", BillingStatus: "unbilled" }
+    && brought.Data.Transactions.Single(t => t.OkanameKey == "okaname-live-move-transfer").Kind == "unclassified",
+    "Okaname movements arrive classified when the provider knows the kind and pending otherwise");
+var replayed = FinanceRules.ReconcileOkaname(brought.Data, owner, "live", wholeFeed);
+Check(replayed.Data != null && replayed.Data.Products.Length == brought.Data.Products.Length
+    && replayed.Data.Transactions.Length == brought.Data.Transactions.Length
+    && (replayed.NewProducts, replayed.NewMovements) == (0, 0), "Bringing the same data again updates in place and never duplicates");
+var classified = FinanceRules.Apply(brought.Data, owner,
+    new(0, "edit-movement") { MovementId = "okaname-live-move-transfer", Edit = new("Traspaso ficticio", ClassifyAs: "expense") });
+Check(classified.Transactions.Single(t => t.Id == "okaname-live-move-transfer").Kind == "expense", "A pending bank movement is classified from Minori");
+Reject(() => FinanceRules.Apply(brought.Data, owner, new(0, "edit-movement") { MovementId = "okaname-live-move-transfer", Edit = new("Traspaso ficticio", ClassifyAs: "income") }),
+    "Classification cannot contradict the observed sign");
+Reject(() => FinanceRules.Apply(brought.Data, owner, new(0, "edit-movement") { MovementId = "okaname-live-move-expense", Edit = new("Compra ficticia", ClassifyAs: "expense") }),
+    "An already classified movement is not reclassified");
+var manualCard = new Product("manual-card", "Tarjeta manual", "CL", "credit-card", "manual", true, [new("CLP", 900000, 0, 900000)])
+    { InstitutionName = "Banco ficticio", Last4 = "4321", BillingDay = 5, PaymentDay = 20 };
+var manualExpense = new Transaction("manual-expense", manualCard.Id, "Compra ficticia", "Compra ficticia", new("CLP", -15000), "2026-12-18", "expense", "manual");
+var bare = d with { Commitments = [] };
+var withManual = bare with { Products = [cash, manualCard], Transactions = [manualExpense] };
+var adopted = FinanceRules.ReconcileOkaname(withManual, owner, "live", Snapshot([feedCard], [feedExpense]));
+Check(adopted.Data != null && (adopted.LinkedProducts, adopted.NewProducts, adopted.LinkedMovements, adopted.NewMovements) == (1, 0, 1, 0)
+    && adopted.Data!.Products.Single(p => p.Id == manualCard.Id) is { Source: "okaname", OkanameKey: "okaname-live-card-okaname", Name: "Tarjeta manual", BillingDay: 5 } reused
+    && reused.CreditBalances.Single().UsedMinor == 600000
+    && adopted.Data.Transactions.Single() is { Id: "manual-expense", Source: "manual", OkanameKey: "okaname-live-move-expense", BillingStatus: "unbilled" },
+    "The card and the expense already recorded in Minori are reconciled, keeping their identity and gaining the observed data");
+var twins = bare with { Products = [cash, manualCard with { Last4 = null }, manualCard with { Id = "manual-card-2", Name = "Otra tarjeta manual", Last4 = null }] };
+var asked = FinanceRules.ReconcileOkaname(twins, owner, "live", Snapshot([feedCard], []));
+Check(asked.Data is null && asked.Movements.Length == 0 && asked.Products.Single() is { Id: "card-okaname" } question && question.Options.Length == 2
+    && question.Label.Contains("4321"), "Two plausible cards become a question instead of a silent link");
+Check(FinanceRules.ReconcileOkaname(twins, owner, "live", Snapshot([feedCard], []), new Dictionary<string,string> { ["card-okaname"] = "manual-card-2" })
+        .Data?.Products.Single(p => p.OkanameKey == "okaname-live-card-okaname").Id == "manual-card-2"
+    && FinanceRules.ReconcileOkaname(twins, owner, "live", Snapshot([feedCard], []), new Dictionary<string,string> { ["card-okaname"] = "new" })
+        .Data?.Products.Length == 4, "The answer decides between reusing the chosen card and registering a new one");
+var renamed = manualExpense with { Id = "manual-renamed", Name = "Otro nombre", Description = "Otro nombre" };
+var movementAsk = FinanceRules.ReconcileOkaname(bare with { Products = [cash, manualCard], Transactions = [renamed] }, owner, "live", Snapshot([feedCard], [feedExpense]));
+Check(movementAsk.Data is null && movementAsk.Movements.Single() is { Id: "move-expense" } pending && pending.Options.Single().Id == "manual-renamed",
+    "A same amount, date and product movement with another name is confirmed before being merged");
+var kept = FinanceRules.ReconcileOkaname(bare with { Products = [cash, manualCard], Transactions = [renamed] }, owner, "live",
+    Snapshot([feedCard], [feedExpense]), null, new Dictionary<string,string> { ["move-expense"] = "new" });
+Check(kept.Data?.Transactions.Length == 2 && kept.NewMovements == 1 && kept.Data.Transactions.Any(t => t.Id == "manual-renamed" && t.OkanameKey == null),
+    "Answering that it is a different movement keeps both records");
+Reject(() => FinanceRules.ReconcileOkaname(withManual, owner, "live", Snapshot([feedCard, feedCard with { Id = "card-twin" }], [])).Data!,
+    "Two Okaname products cannot claim the same Minori product");
+Reject(() => FinanceRules.ReconcileOkaname(d, owner, "sandbox", wholeFeed).Data!, "Only the configured Okaname environments reconcile");
+Check(FinanceRules.ReconcileOkaname(d, owner, "test", Snapshot([feedCard], [])).Data!.Products
+        .Any(p => p.OkanameKey == "okaname-test-card-okaname"), "A sandbox trial is namespaced apart and never claims the live products");
 handler.RepeatLast = true;
 try { await okaname.Read(okanameNow, CancellationToken.None); throw new Exception("Repeated provider data was accepted"); }
 catch (OkanameReadException) { count++; }
@@ -270,7 +357,7 @@ if (Environment.GetEnvironmentVariable("MINORI_OKANAME_TEST_DATABASE") is { Leng
     var testOwner = Guid.NewGuid();
     var today = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("America/Santiago"))
         .ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
-    var pgOptions = Options.Create(new OkanameOptions { OwnerId = testOwner, PublicKey = "pk_test_fixture", SecretKey = "sk_test_fixture", Institution = "CL_FIXTURE" });
+    var pgOptions = Options.Create(new OkanameOptions { OwnerId = testOwner, Environment = "live", PublicKey = "pk_live_fixture", SecretKey = "sk_live_fixture", Institution = "CL_FIXTURE" });
     var pgHandler = new SyntheticOkanameHandler(today);
     var services = new ServiceCollection();
     services.AddDbContext<MinoriDb>(configuration => configuration.UseNpgsql(testDatabase));
@@ -315,8 +402,8 @@ sealed class SyntheticOkanameHandler(string today = "2026-12-21") : HttpMessageH
     {
         var uri = request.RequestUri!;
         Requests.Add(uri);
-        if (request.Method != HttpMethod.Get || request.Headers.Authorization?.Parameter != "pk_test_fixture"
-            || !request.Headers.TryGetValues("X-Secret-Key", out var secret) || secret.Single() != "sk_test_fixture")
+        if (request.Method != HttpMethod.Get || request.Headers.Authorization?.Parameter != "pk_live_fixture"
+            || !request.Headers.TryGetValues("X-Secret-Key", out var secret) || secret.Single() != "sk_live_fixture")
             throw new Exception("Okaname request lost the read-only authorization contract");
         object data;
         switch (uri.AbsolutePath)
@@ -339,6 +426,20 @@ sealed class SyntheticOkanameHandler(string today = "2026-12-21") : HttpMessageH
                 data = new { total = 201, rows = Enumerable.Range(offset, offset == 0 ? 200 : 1).Select(i => new
                     { id = $"fixture-{(i == 200 && RepeatLast ? 199 : i)}", productId = "card-synthetic", date = today,
                       description = "Movimiento ficticio", amount = -16.33m, currency = i < 200 ? "USD" : "XYZ" }).ToArray() };
+                break;
+            case "/api/products/card-synthetic/credit-card-bills":
+                if (!request.Headers.TryGetValues("X-Link-Token", out var billLink) || billLink.Single() != "link_token_fixture")
+                    throw new Exception("Okaname billing query lost its link token");
+                data = new { @new = new object[] {
+                    new { currency = "USD", currentBillDate = "2026-12-05", dueDate = "2026-12-20", totalBilledAmount = 1840.57m, minimumPaymentAmount = 120.10m },
+                    new { currency = "USD", closingBillingDate = "2026-11-05", dueDate = "2026-11-01", totalBilledAmount = 900m, minimumPaymentAmount = 1200m },
+                    new { currency = "XYZ", currentBillDate = "2026-10-05", dueDate = "2026-10-20", totalBilledAmount = 500m, minimumPaymentAmount = 10m } } };
+                break;
+            case "/api/products/card-synthetic/transactions":
+                if (!request.Headers.TryGetValues("X-Link-Token", out var moveLink) || moveLink.Single() != "link_token_fixture")
+                    throw new Exception("Okaname enrichment query lost its link token");
+                data = new { @new = new[] { new { id = "fixture-0", enrichment = new { isTransfer = true } },
+                    new { id = "fixture-1", enrichment = new { isTransfer = false } } } };
                 break;
             default: throw new Exception("Unexpected Okaname endpoint");
         }

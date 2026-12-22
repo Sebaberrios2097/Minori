@@ -51,19 +51,23 @@ export interface FinancialProduct {
   /** Protected base cash product, provisioned for every account. */
   systemManaged?: boolean;
   balanceReferenceDate?: string;
+  okanameKey?: string;
+  artworkUrl?: string;
+  calculatedBalance?: boolean;
 }
 export interface PaymentInstrument { id: string; productId: string; type: 'debit-card'; name: string; last4?: string; brand?: string; }
 export type CategoryUsageKind = 'expense' | 'income' | 'transfer';
 /** All seven non-empty combinations; "both" retains its original income + expense meaning. */
 export type CategoryUsage = CategoryUsageKind | 'both' | 'expense-transfer' | 'income-transfer' | 'all';
 export interface Category { id: string; name: string; color: string; icon?: string; uses: CategoryUsage; parentId?: string; }
-export type TransactionKind = 'expense' | 'income' | 'transfer' | 'card-payment';
+export type TransactionKind = 'expense' | 'income' | 'transfer' | 'card-payment' | 'unclassified';
 export type InstallmentPlan = { totalCount:number; paidCount:number; financedMinor:number; firstPaymentDate:string };
 export type CommitmentLink = { commitmentId:string; minor:number; refund:boolean };
 export interface Transaction {
   id: string; productId: string; name: string; description: string; note?: string;
   amount: Money; date: string; processingDate?: string; kind: TransactionKind;
   categoryId?: string; source: ProductSource | 'kane'; externalId?: string; counterpartId?: string;
+  okanameKey?: string;
   billingStatus?: 'billed' | 'unbilled' | 'default'; originalAmount?: Money;
   installments?: { currentCount: number; totalCount: number; remainingCount: number; originalAmount?: Money; currentAmount?: Money; totalFinalAmount?: Money };
   observedAt?: string;

@@ -4,12 +4,12 @@ import { isCommitmentDate } from './commitments.ts';
 import { currencyFactors, isInternalTransfer, isSupportedProduct, moneyDate, spendable } from './finance.ts';
 import { clpInputDigits } from './money-input.ts';
 
-export type MovementKind = Exclude<TransactionKind, 'card-payment'>;
+export type MovementKind = Exclude<TransactionKind, 'card-payment' | 'unclassified'>;
 export interface MovementDraft {
   kind: MovementKind; productId: string; toId: string; amount: string; name: string; date: string; category: string; note: string;
   includedOnReferenceDate?:boolean; destinationIncluded?:boolean; installmentCount?:string; paidCount?:string; financed?:string; firstPaymentDate?:string; commitmentId?:string; linkedAmount?:string; refund?:boolean;
 }
-export function impactsBalance(product:FinancialProduct|undefined,date:string,included?:boolean){return !product?.balanceReferenceDate||date>product.balanceReferenceDate||date===product.balanceReferenceDate&&!included;}
+export function impactsBalance(product:FinancialProduct|undefined,date:string,included?:boolean){return product?.source!=='okaname'&&(!product?.balanceReferenceDate||date>product.balanceReferenceDate||date===product.balanceReferenceDate&&!included);}
 export const isMovementProduct = (product: FinancialProduct, kind: MovementKind, currency:Currency='CLP') => product.active && isSupportedProduct(product) && ((spendable(product) && product.availableBalance?.currency === currency) || ((kind === 'expense' && product.type === 'credit-card' || (kind === 'expense' || kind === 'transfer') && product.type === 'credit-line') && product.creditBalances.some(b => b.currency === currency)));
 export const movementSources = (data: FinancialData, kind: MovementKind) => data.products.filter(p => isMovementProduct(p,kind));
 export const movementDestinations = (data: FinancialData, sourceId: string) => data.products.filter(p => p.id !== sourceId && isMovementProduct(p,'expense'));
@@ -39,7 +39,7 @@ export function groupMovementsByDate(transactions: Transaction[]) {
   }
   return Array.from(groups, ([date,records])=>({date,records}));
 }
-export const movementKindLabel: Record<TransactionKind,string> = {expense:'Gasto',income:'Ingreso',transfer:'Transferencia', 'card-payment':'Pago de crédito'};
+export const movementKindLabel: Record<TransactionKind,string> = {expense:'Gasto',income:'Ingreso',transfer:'Transferencia', 'card-payment':'Pago de crédito',unclassified:'Bancario sin clasificar'};
 
 export interface MovementEdit {
   name: string;
@@ -48,6 +48,7 @@ export interface MovementEdit {
   financial?: { date:string; minor:number; kind:MovementKind; productId:string; destinationId?:string };
   updateCommitmentLink?: boolean;
   commitmentLink?: CommitmentLink;
+  classifyAs?: 'expense' | 'income';
 }
 
 /** Imported financial facts and unpaired/internal or installment records cannot be rebooked manually. */
@@ -57,7 +58,7 @@ export function movementEditContext(data:FinancialData,t:Transaction) {
   const paired=!!(counterpart&&counterpart.id!==t.id&&counterpart.kind===t.kind&&counterpart.amount.currency===t.amount.currency&&Number.isSafeInteger(t.amount.minor)&&t.amount.minor!==0&&counterpart.amount.minor===-t.amount.minor&&counterpart.productId!==t.productId);
   const source=internal&&t.amount.minor>0&&paired?counterpart!:t;
   const destination=paired?(source.id===t.id?counterpart:t):undefined;
-  const financialEditable=t.source==='manual'&&!t.installments&&!t.installmentPlan&&(!internal?['expense','income'].includes(t.kind):paired&&counterpart?.source==='manual'&&!counterpart.installments);
+  const financialEditable=t.source==='manual'&&!t.okanameKey&&!t.installments&&!t.installmentPlan&&(!internal?['expense','income'].includes(t.kind):paired&&counterpart?.source==='manual'&&!counterpart.okanameKey&&!counterpart.installments);
   return {internal,source,destination,financialEditable};
 }
 
@@ -84,6 +85,10 @@ export function buildMovementEdit(data:FinancialData,id:string,edit:MovementEdit
   if(!name||name.length>90||(note?.length??0)>200)throw new Error('Revisa el nombre y las notas del movimiento.');
   const context=movementEditContext(data,t);
   let before:Transaction[]=[t],after:Transaction[]=[{...t,name,note,categoryId:edit.categoryId||undefined}];
+  if(edit.classifyAs){
+    if(t.source!=='okaname'||t.kind!=='unclassified'||edit.classifyAs!==(t.amount.minor<0?'expense':'income'))throw new Error('La clasificación no corresponde al movimiento bancario.');
+    after=[{...after[0],kind:edit.classifyAs}];
+  }
   const financial=edit.financial;
   if(financial){
     if(!context.financialEditable)throw new Error('Los datos financieros originales de este registro no pueden editarse.');
@@ -105,8 +110,9 @@ export function buildMovementEdit(data:FinancialData,id:string,edit:MovementEdit
   }
   if(edit.updateCommitmentLink)after=after.map(m=>m.id===id?{...m,commitmentLink:edit.commitmentLink}:m);
   for(const m of after){
-    const usage=m.kind==='card-payment'?'transfer':m.kind;
-    if(!isAssignableCategory(data.categories,m.categoryId,usage))throw new Error('Selecciona una subcategoría compatible con el movimiento.');
+    if(m.kind==='unclassified'){
+      if(m.categoryId)throw new Error('Clasifica el movimiento bancario antes de asignarle una categoría.');
+    }else if(!isAssignableCategory(data.categories,m.categoryId,m.kind==='card-payment'?'transfer':m.kind))throw new Error('Selecciona una subcategoría compatible con el movimiento.');
     if(m.commitmentLink){
       const l=m.commitmentLink,c=data.commitments.find(c=>c.id===l.commitmentId);
       if(!c||c.currency!==m.amount.currency||m.kind!==((c.direction==='payable')!==l.refund?'expense':'income')||!Number.isSafeInteger(l.minor)||l.minor<=0||l.minor>Math.abs(m.amount.minor))throw new Error('El vínculo no es compatible con el movimiento.');

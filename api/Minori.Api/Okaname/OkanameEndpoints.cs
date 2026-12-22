@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Minori.Api.Accounts;
+using Minori.Api.Finance;
 
 namespace Minori.Api.Okaname;
 
@@ -12,6 +13,39 @@ public static class OkanameEndpoints
         var group = app.MapGroup("/api/v1/okaname").WithTags("Okaname Persona");
         group.MapGet("/", Get);
         group.MapPost("/refresh", Refresh);
+        group.MapPost("/reconcile", Reconcile);
+    }
+
+    public record ReconcileRequest(DateTimeOffset SnapshotAt, long Revision, bool Apply = false,
+        Dictionary<string,string>? Products = null, Dictionary<string,string>? Movements = null);
+
+    static async Task<IResult> Reconcile(ReconcileRequest request, HttpContext context, MinoriDb db, OkanameSync sync,
+        IOptions<OkanameOptions> config, CancellationToken ct)
+    {
+        var session = await AccountEndpoints.Current(context, db, ct);
+        if (session is null || !AccountEndpoints.MatchesOwner(context, session)) return Results.Unauthorized();
+        var options = config.Value;
+        if (!options.IsConfigured || session.AccountId != options.OwnerId) return Results.NotFound();
+        var source = await sync.ReadSaved(ct);
+        var current = await FinancialRepository.Read(db, session.AccountId, ct);
+        IResult Conflict() => Results.Problem(statusCode:409, detail:"Minori u Okaname tienen datos nuevos. Vuelve a traer los datos antes de continuar.");
+        if (source is null || source.UpdatedAt != request.SnapshotAt || current?.Revision != request.Revision) return Conflict();
+        try
+        {
+            var plan = FinanceRules.ReconcileOkaname(current!.Data, session.AccountId, options.Environment, source, request.Products, request.Movements);
+            var applied = request.Apply && plan.Data != null;
+            if (applied)
+            {
+                await using var transaction = await db.Database.BeginTransactionAsync(ct);
+                if (!await FinancialRepository.Advance(db, session.AccountId, request.Revision, ct)) return Conflict();
+                await FinancialRepository.Write(db, session.AccountId, plan.Data!, ct);
+                await transaction.CommitAsync(ct);
+            }
+            return Results.Ok(new { plan.Products, plan.Movements, plan.NewProducts, plan.LinkedProducts, plan.NewMovements,
+                plan.LinkedMovements, plan.Statements, source.HasBillingAccess, source.ArtworkUnavailable, source.OmittedMovements,
+                applied, ready = plan.Data != null });
+        }
+        catch (FinanceException ex) { return Results.Problem(statusCode:400, detail:ex.Message); }
     }
 
     static async Task<IResult> Get(HttpContext context, MinoriDb db, OkanameSync sync, IOptions<OkanameOptions> config, CancellationToken ct)

@@ -10,10 +10,11 @@ namespace Minori.Api.Okaname;
 
 public record OkanameBalance(string Currency, long? AvailableMinor, long? LimitMinor, long? SpendableMinor, bool Calculated);
 public record OkanameProduct(string Id, string Type, string Name, string Institution, string? Last4, DateTimeOffset ObservedAt,
-    string ConnectionStatus, OkanameBalance[] Balances, string? ArtworkUrl, string? LogoUrl);
-public record OkanameMovement(string Id, string ProductId, DateOnly Date, string Description, Money Amount, string? BillingStatus);
+    string ConnectionStatus, OkanameBalance[] Balances, string? ArtworkUrl, string? LogoUrl, string? ConnectionId = null);
+public record OkanameMovement(string Id, string ProductId, DateOnly Date, string Description, Money Amount, string? BillingStatus, bool? IsTransfer = null);
+public record OkanameBill(string ProductId, string Currency, DateOnly BillingDate, DateOnly? DueDate, long BilledMinor, long? MinimumPaymentMinor);
 public record OkanameSnapshot(DateTimeOffset UpdatedAt, DateOnly From, DateOnly To, OkanameProduct[] Products,
-    OkanameMovement[] Movements, int OmittedMovements, bool ArtworkUnavailable);
+    OkanameMovement[] Movements, int OmittedMovements, bool ArtworkUnavailable, OkanameBill[]? Bills = null, bool HasBillingAccess = false);
 
 public sealed class OkanameReadException(string message) : Exception(message);
 
@@ -37,8 +38,6 @@ public sealed class OkanameClient(HttpClient http, IOptions<OkanameOptions> conf
             throw new OkanameReadException("Okaname devolvió una lista de productos incompleta.");
         var supported = products.Rows.Where(p => p.Type is "credit_card" or "depositary_account" or "depositary_account_credit_line").ToArray();
         var productIds = supported.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
-        var artwork = await ReadArtwork(productIds, ct);
-        var mapped = supported.Select(p => MapProduct(p, artwork.Skins.GetValueOrDefault(p.Id))).ToArray();
         scope["from"] = from.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         scope["to"] = today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         scope["limit"] = PageSize.ToString(CultureInfo.InvariantCulture);
@@ -69,26 +68,66 @@ public sealed class OkanameClient(HttpClient http, IOptions<OkanameOptions> conf
             offset += page.Rows.Length;
             if (offset == expected) break;
         }
-        return new(now, from, today, mapped, movements.ToArray(), omitted, artwork.Unavailable);
+        var details = await ReadDetails(supported, movements, ct);
+        return new(now, from, today, supported.Select(p => MapProduct(p, details.Skins.GetValueOrDefault(p.Id))).ToArray(),
+            movements.Select(m => details.Transfers.TryGetValue(m.Id, out var transfer) ? m with { IsTransfer = transfer } : m).ToArray(),
+            omitted, details.Unavailable, details.Bills.ToArray(), details.HasBillingAccess);
     }
 
-    async Task<(Dictionary<string, Skin> Skins, bool Unavailable)> ReadArtwork(HashSet<string> productIds, CancellationToken ct)
+    async Task<LinkedDetails> ReadDetails(ProviderProduct[] products, List<OkanameMovement> movements, CancellationToken ct)
     {
-        var skins = new Dictionary<string, Skin>(StringComparer.Ordinal);
-        var unavailable = false;
-        if (productIds.Count == 0 || options.AllowedImageOrigins.Length == 0) return (skins, unavailable);
+        var result = new LinkedDetails();
+        if (products.Length == 0) return result;
+        var byId = products.ToDictionary(p => p.Id, StringComparer.Ordinal);
+        var movementIds = movements.ToDictionary(m => m.Id, m => m.ProductId, StringComparer.Ordinal);
+        var read = new HashSet<string>(StringComparer.Ordinal);
         foreach (var token in options.LinkTokens.Distinct(StringComparer.Ordinal).Take(20))
         {
-            if (!OkanameOptions.ValidKey(token, "link_token_")) { unavailable = true; continue; }
-            try
+            if (!OkanameOptions.ValidKey(token, "link_token_")) { result.Unavailable = true; continue; }
+            Delta<ArtRow> page;
+            try { page = await GetPage<Delta<ArtRow>>("/api/products", [], token, ct); }
+            catch (OkanameReadException) { result.Unavailable = true; continue; }
+            foreach (var row in page.New ?? [])
             {
-                var page = await GetPage<ArtPage>("/api/products", [], token, ct);
-                foreach (var row in page.New ?? [])
-                    if (row?.Id is { } id && productIds.Contains(id) && row.Classification?.Skin is { } skin) skins[id] = skin;
+                if (row?.Id is not { } id || !byId.TryGetValue(id, out var product) || !read.Add(id)) continue;
+                if (row.Classification?.Skin is { } skin) result.Skins[id] = skin;
+                var path = "/api/products/" + Uri.EscapeDataString(id);
+                if (product.Type == "credit_card") await ReadBills(path, id, token, result, ct);
+                if (movementIds.ContainsValue(id)) await ReadTransfers(path, id, token, movementIds, result, ct);
             }
-            catch (OkanameReadException) { unavailable = true; }
         }
-        return (skins, unavailable);
+        return result;
+    }
+
+    async Task ReadBills(string path, string id, string token, LinkedDetails result, CancellationToken ct)
+    {
+        try
+        {
+            var bills = await GetPage<Delta<ProviderBill>>(path + "/credit-card-bills", [], token, ct);
+            result.HasBillingAccess = true;
+            foreach (var row in bills.New ?? [])
+            {
+                if (row is null) continue;
+                var billed = ToMinor(row.TotalBilledAmount, row.Currency);
+                if (billed is not (>= 0) || (row.CurrentBillDate ?? row.ClosingBillingDate) is not { } date) continue;
+                var payment = ToMinor(row.MinimumPaymentAmount, row.Currency);
+                var minimum = payment >= 0 && payment <= billed ? payment : null;
+                result.Bills.Add(new(id, row.Currency, date, row.DueDate >= date ? row.DueDate : null, billed.Value, minimum));
+            }
+        }
+        catch (OkanameReadException) { result.Unavailable = true; }
+    }
+
+    async Task ReadTransfers(string path, string product, string token, Dictionary<string, string> movementIds, LinkedDetails result, CancellationToken ct)
+    {
+        try
+        {
+            var moves = await GetPage<Delta<EnrichedMovement>>(path + "/transactions", [], token, ct);
+            foreach (var row in moves.New ?? [])
+                if (row?.Id is { } id && row.Enrichment?.IsTransfer is { } transfer && movementIds.GetValueOrDefault(id) == product)
+                    result.Transfers[id] = transfer;
+        }
+        catch (OkanameReadException) { result.Unavailable = true; }
     }
 
     OkanameProduct MapProduct(ProviderProduct product, Skin? skin)
@@ -101,7 +140,7 @@ public sealed class OkanameClient(HttpClient http, IOptions<OkanameOptions> conf
         return new(product.Id, type, Display(product.Name, "Producto de Okaname"), Display(product.Institution?.Name, "Institución sin nombre"),
             last4, product.UpdatedAt, product.ConnectionStatus, balances,
             type == "credit-card" ? options.ImageUrl(skin?.ArtUrl ?? product.Classification?.Skin?.ArtUrl) : null,
-            options.ImageUrl(skin?.LogoUrl ?? product.Classification?.Skin?.LogoUrl) ?? options.ImageUrl(product.Institution?.IconUrl));
+            options.ImageUrl(skin?.LogoUrl ?? product.Classification?.Skin?.LogoUrl) ?? options.ImageUrl(product.Institution?.IconUrl), product.ConnectionId);
     }
 
     async Task<T> GetPage<T>(string route, Dictionary<string, string?> query, string? linkToken, CancellationToken ct) where T : class
@@ -145,13 +184,25 @@ public sealed class OkanameClient(HttpClient http, IOptions<OkanameOptions> conf
     record ProviderPage<T>(T[] Rows, int Total);
     record ProviderInstitution(string Name, string? IconUrl);
     record ProviderProduct(string Id, string Type, string Name, string? Last4, DateTimeOffset UpdatedAt, string ConnectionStatus,
-        ProviderInstitution? Institution, ProviderBalance[] Balances, Classification? Classification);
+        ProviderInstitution? Institution, ProviderBalance[] Balances, Classification? Classification, string? ConnectionId);
     record ProviderBalance(string Currency, decimal? Available, decimal? Limit, CalculatedBalance? Calculated);
     record CalculatedBalance(CalculatedBreakdown? Breakdown);
     record CalculatedBreakdown(decimal? Available);
     record ProviderMovement(string Id, string ProductId, DateOnly Date, string Description, decimal Amount, string Currency, string? BillingStatus);
-    record ArtPage(ArtRow[] New);
+    record Delta<T>(T[] New);
     record ArtRow(string Id, Classification? Classification);
     record Classification(Skin? Skin);
     record Skin(string? ArtUrl, string? LogoUrl);
+    record ProviderBill(string Currency, DateOnly? CurrentBillDate, DateOnly? ClosingBillingDate, DateOnly? DueDate,
+        decimal? TotalBilledAmount, decimal? MinimumPaymentAmount);
+    record EnrichedMovement(string Id, MovementEnrichment? Enrichment);
+    record MovementEnrichment(bool? IsTransfer);
+    sealed class LinkedDetails
+    {
+        public Dictionary<string, Skin> Skins { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, bool> Transfers { get; } = new(StringComparer.Ordinal);
+        public List<OkanameBill> Bills { get; } = [];
+        public bool Unavailable { get; set; }
+        public bool HasBillingAccess { get; set; }
+    }
 }

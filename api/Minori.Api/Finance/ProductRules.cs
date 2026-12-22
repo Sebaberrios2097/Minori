@@ -30,7 +30,7 @@ public static partial class FinanceRules
     static void ValidateProduct(Product p,FinancialData d)
     {
         Require(OptionalDate(p.BalanceReferenceDate),"Fecha de referencia inválida.");
-        Require(Id(p.Id)&&Text(p.Name,70)&&Optional(p.Alias,40)&&Optional(p.InstitutionName,60)&&Optional(p.InstitutionCode,80)&&p.Country=="CL"&&Types.Contains(p.Type)&&p.Source=="manual","Producto inválido.");
+        Require(Id(p.Id)&&Text(p.Name,70)&&Optional(p.Alias,40)&&Optional(p.InstitutionName,60)&&Optional(p.InstitutionCode,80)&&p.Country=="CL"&&Types.Contains(p.Type)&&(p.Source=="manual"||p.Source=="okaname"&&Id(p.OkanameKey)),"Producto inválido.");
         Require(p.Last4==null || Regex.IsMatch(p.Last4,@"^\d{4}$"),"Solo se admiten los últimos cuatro dígitos.");
         Require(p.AccountKind==null || new[]{"checking","sight","savings","wallet","other"}.Contains(p.AccountKind),"Clase de cuenta inválida.");
         Require(p.CardDelinquency is null or "automatic" or "overdue" or "current","Estado de mora inválido.");
@@ -41,10 +41,10 @@ public static partial class FinanceRules
         Require(p.CreditBalances!=null&&p.CreditBalances.All(b=>b!=null),"Cupos inválidos.");
         if(Credit(p))
         {
-            Require(p.AvailableBalance==null&&p.CreditBalances!.Length>0&&p.CreditBalances.Length<=3&&p.CreditBalances.Select(b=>b.Currency).Distinct().Count()==p.CreditBalances.Length,"Define un cupo por moneda; el crédito no es saldo líquido.");
+            Require(p.AvailableBalance==null&&(p.Source=="okaname"||p.CreditBalances!.Length>0)&&p.CreditBalances!.Length<=3&&p.CreditBalances.Select(b=>b.Currency).Distinct().Count()==p.CreditBalances.Length,"Define un cupo por moneda; el crédito no es saldo líquido.");
             foreach(var b in p.CreditBalances!)Require(Currencies.Contains(b.Currency)&&Nonnegative(b.LimitMinor)&&Nonnegative(b.UsedMinor)&&b.AvailableMinor==Math.Max(0,b.LimitMinor-b.UsedMinor),"Cupo inválido.");
         }
-        else Require(p.CreditBalances!.Length==0&&p.AvailableBalance!=null&&Currencies.Contains(p.AvailableBalance.Currency)&&p.AvailableBalance.Minor>=-MaxMinor&&p.AvailableBalance.Minor<=MaxMinor&&(p.AvailableBalance.Minor>=0||HasLinkedCredit(p,d,p.AvailableBalance.Currency)),"Solo una cuenta de depósito con línea de crédito vinculada puede tener saldo negativo.");
+        else Require(p.CreditBalances!.Length==0&&(p.Source=="okaname"&&p.AvailableBalance==null||p.AvailableBalance!=null&&Currencies.Contains(p.AvailableBalance.Currency)&&p.AvailableBalance.Minor>=-MaxMinor&&p.AvailableBalance.Minor<=MaxMinor&&(p.AvailableBalance.Minor>=0||p.Source=="okaname"&&p.Type=="depositary"||HasLinkedCredit(p,d,p.AvailableBalance.Currency))),"Solo una cuenta de depósito con línea de crédito vinculada puede tener saldo negativo.");
         if(p.LinkedDepositAccountId!=null)Require(p.Type=="credit-line"&&d.Products.Any(o=>o.Id==p.LinkedDepositAccountId&&o.Active&&o.Type=="depositary"),"La línea requiere una cuenta de depósito activa propia.");
         if(p.Type!="credit-card")Require(p.BillingMode==null&&p.PaymentMode==null&&p.BillingDay==null&&p.PaymentDay==null&&p.LastBillingDate==null&&p.NextBillingDate==null&&p.PaymentDueDate==null&&p.NextPaymentDueDate==null&&
             (p.StatementAmounts?.Length??0)==0&&(p.StatementHistory?.Length??0)==0,"La facturación solo corresponde a tarjetas.");
@@ -70,6 +70,8 @@ public static partial class FinanceRules
     }
     static FinancialData SaveProduct(FinancialData d,Product p,bool reconcile,bool allowCreateLine=false,FinancialData? validationData=null)
     {
+        Require(p.Source=="manual"&&p.OkanameKey==null&&p.ObservedAt==null&&p.ArtworkUrl==null&&p.CalculatedBalance==null,
+            "Los datos observados de Okaname se actualizan desde la conexión bancaria.");
         ValidateProduct(p,validationData??d);
         var old=d.Products.SingleOrDefault(x=>x.Id==p.Id);
         if(p.InstitutionCode!=null&&(p.InstitutionCode!=old?.InstitutionCode||p.InstitutionName!=old?.InstitutionName))

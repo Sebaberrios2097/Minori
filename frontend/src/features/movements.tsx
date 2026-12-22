@@ -60,7 +60,7 @@ function MovementDetail({transaction:t,onSaved}:{transaction:Transaction;onSaved
       const before=detailDraft(data,t);
       if(draft.date!==before.date||minor!==Math.abs(t.amount.minor)||draft.kind!==before.kind||draft.productId!==before.productId||draft.toId!==before.toId)patch.financial={date:draft.date,minor,kind:draft.kind,productId:draft.productId,destinationId:draft.toId};
     }
-    if(editing&&!context.internal&&t.amount.currency==='CLP'){
+    if(editing&&!context.internal&&t.kind!=='unclassified'&&t.amount.currency==='CLP'){
       patch.updateCommitmentLink=true;
       patch.commitmentLink=linkDraft.commitmentId?{commitmentId:linkDraft.commitmentId,minor:Number(linkDraft.linkedAmount||patch.financial?.minor||Math.abs(t.amount.minor)),refund:linkDraft.refund}:undefined;
     }
@@ -77,7 +77,7 @@ function MovementDetail({transaction:t,onSaved}:{transaction:Transaction;onSaved
   const details=[
     ['Glosa registrada',t.description||t.name],
     ['Fecha del movimiento',longDate(t.date)],
-    ['Origen',t.source==='manual'?'Registro manual':t.source==='kane'?'Kane':'Okaname'],
+    ['Origen',t.okanameKey?'Okaname':t.source==='manual'?'Registro manual':t.source==='kane'?'Kane':'Okaname'],
     ['Efecto en saldo',impactsBalance(product,t.date,t.includedOnReferenceDate)?'Afecta saldo o cupo':'Histórico · incluido en saldo'],
     ...(t.originalAmount?[['Monto original',formatMoney(t.originalAmount)+' '+t.originalAmount.currency]]:[]),
     ...(t.processingDate?[['Fecha de procesamiento',longDate(t.processingDate)]]:[]),
@@ -99,13 +99,13 @@ function MovementDetail({transaction:t,onSaved}:{transaction:Transaction;onSaved
       {editing&&!context.financialEditable&&<p className="form-help">Puedes editar el nombre, la clasificación y las notas. Los datos financieros originales de este registro se conservan.</p>}
       {editing&&context.financialEditable&&context.internal&&<p className="form-help">Los cambios de monto, fecha y cuentas se aplican a ambos lados de la transferencia.</p>}
     </div>
-    <div className="movement-detail-section"><h3>Clasificación</h3><CategoryPill categories={data.categories} id={editing?draft.category:t.categoryId} onClick={editing?()=>{setExpanded(null);setCategoryOpen(v=>!v);}:undefined} expanded={categoryOpen}/>{editing&&categoryOpen&&<CategoryChooser categories={data.categories} usage={draft.kind} value={draft.category} onChange={category=>{change({category});setCategoryOpen(false);}}/>}</div>
+    <div className="movement-detail-section"><h3>Clasificación</h3>{t.kind==='unclassified' ? <button type="button" className="button secondary" onClick={()=>void saveFlow({kind:'edit-movement',movementId:t.id,edit:{name:t.name,note:draft.note,classifyAs:t.amount.minor<0?'expense':'income'}})}>{t.amount.minor<0?'Clasificar como gasto':'Clasificar como ingreso'}</button> : <><CategoryPill categories={data.categories} id={editing?draft.category:t.categoryId} onClick={editing?()=>{setExpanded(null);setCategoryOpen(v=>!v);}:undefined} expanded={categoryOpen}/>{editing&&categoryOpen&&<CategoryChooser categories={data.categories} usage={draft.kind} value={draft.category} onChange={category=>{change({category});setCategoryOpen(false);}}/>}</>}</div>
     {editing&&context.financialEditable?<div className="movement-detail-products">
       <ProductCarousel products={sources} value={draft.productId} label={context.internal?'Producto de origen':'Cuenta o tarjeta'} expanded={expanded==='source'} onExpand={()=>{setCategoryOpen(false);setExpanded(expanded==='source'?null:'source');}} onChange={productId=>{change({productId,toId:productId===draft.toId?'':draft.toId});setExpanded(null);}}/>
       {context.internal&&<ProductCarousel products={destinations} value={draft.toId} label="Producto de destino" expanded={expanded==='destination'} onExpand={()=>{setCategoryOpen(false);setExpanded(expanded==='destination'?null:'destination');}} onChange={toId=>{change({toId});setExpanded(null);}}/>}
     </div>:<div className="movement-detail-section"><h3>Cuenta o tarjeta</h3>{product?<Link className="detail-payment-link" to={productPath(product.id)} aria-label={'Ver '+(product.alias??product.name)}><PaymentProductFace product={product}/><span className="text-link">Ver cuenta <ChevronRight size={15}/></span></Link>:<span className="muted-text">Producto no disponible</span>}</div>}
     <section className="movement-detail-info"><h3>Información del movimiento</h3><dl>{details.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></section>
-    {!editing&&product?.balanceReferenceDate===t.date&&<ReferenceField product={product} date={t.date} included={t.includedOnReferenceDate} onChange={includedOnReferenceDate=>void saveFlow({kind:'reference-inclusion',movementId:t.id,includedOnReferenceDate})}/>}
+    {!editing&&product?.source!=='okaname'&&product?.balanceReferenceDate===t.date&&<ReferenceField product={product} date={t.date} included={t.includedOnReferenceDate} onChange={includedOnReferenceDate=>void saveFlow({kind:'reference-inclusion',movementId:t.id,includedOnReferenceDate})}/>}
     {!editing&&t.installmentPlan&&<section className="movement-detail-section form-stack"><h3>Plan de cuotas</h3><InstallmentFields count={planDraft.installmentCount} paid={planDraft.paidCount} financed={planDraft.financed} first={planDraft.firstPaymentDate} amount={Math.abs(t.amount.minor)} onChange={patch=>setPlanDraft(old=>({...old,...patch}))}/><button type="button" className="button secondary" onClick={()=>void saveFlow({kind:'update-installments',movementId:t.id,installmentPlan:{totalCount:Number(planDraft.installmentCount),paidCount:Number(planDraft.paidCount),financedMinor:Number(planDraft.financed||Math.abs(t.amount.minor)),firstPaymentDate:planDraft.firstPaymentDate}})}>Guardar plan de cuotas</button></section>}
     {!context.internal&&t.amount.currency==='CLP'&&<section className="movement-detail-section form-stack"><h3>Compromiso asociado</h3>{editing?<LinkFields data={data} kind={draft.kind} value={linkDraft.commitmentId} amount={linkDraft.linkedAmount} refund={linkDraft.refund} onChange={patch=>setLinkDraft(old=>({...old,...patch}))}/>:t.commitmentLink?<p>{data.commitments.find(c=>c.id===t.commitmentLink!.commitmentId)?.name??'Compromiso'} · {t.commitmentLink.refund?'Devolución':'Abono'} {clp(t.commitmentLink.minor)}</p>:<p className="muted-text">Sin compromiso asociado</p>}</section>}
     </div></div>
