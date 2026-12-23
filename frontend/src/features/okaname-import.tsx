@@ -3,6 +3,7 @@ import { RefreshCw } from 'lucide-react';
 import { useData, useSession } from '../app/providers';
 import { SideDrawer } from '../components/ui';
 import { ApiError, okanameApi, type OkanameDecision, type OkanameReconciliation } from '../data/account-api';
+import { OkanameConnector } from './okaname-connector';
 
 type Review = { snapshotAt: string; revision: number; result: OkanameReconciliation };
 
@@ -19,11 +20,16 @@ function Choices({ decisions, values, onChange, newLabel }: { decisions: Okaname
 
 export function OkanameImport() {
   const { user } = useSession();
-  const { revision, refreshFinance } = useData();
+  return user ? <OkanameControls key={user.id} owner={user.id}/> : null;
+}
+
+function OkanameControls({ owner }: { owner: string }) {
+  const { refreshFinance } = useData();
   const [review, setReview] = useState<Review>();
   const [products, setProducts] = useState<Record<string,string>>({});
   const [movements, setMovements] = useState<Record<string,string>>({});
   const [busy, setBusy] = useState(false);
+  const [linking, setLinking] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState<OkanameReconciliation>();
 
@@ -39,8 +45,7 @@ export function OkanameImport() {
   }
 
   async function reconcile(snapshotAt: string, expected: number, p: Record<string,string>, m: Record<string,string>) {
-    if (!user) return;
-    const next = await okanameApi.reconcile(user.id, expected, snapshotAt, p, m);
+    const next = await okanameApi.reconcile(owner, expected, snapshotAt, p, m);
     if (next.applied) {
       setResult(next);
       setReview(undefined);
@@ -48,18 +53,20 @@ export function OkanameImport() {
     } else setReview({ snapshotAt, revision: expected, result: next });
   }
 
-  function bring() {
-    if (!user || busy) return;
+  async function bring() {
+    if (busy || review) return;
     setResult(undefined); setProducts({}); setMovements({}); setReview(undefined);
-    void run(async () => {
-      const source = await okanameApi.refresh(user.id);
+    await run(async () => {
+      const source = await okanameApi.refresh(owner);
       if (!source.available || !source.snapshot) throw new Error('Okaname aún no tiene una lectura disponible.');
+      const revision = await refreshFinance();
       await reconcile(source.snapshot.updatedAt, revision, {}, {});
     });
   }
   const incomplete = review?.result.products.some(p => !products[p.id]) || review?.result.movements.some(m => !movements[m.id]);
   return <>
-    <button className="button secondary" type="button" onClick={bring} disabled={busy}><RefreshCw size={17}/>{busy ? 'Trayendo datos…' : 'Traer datos de Okaname'}</button>
+    <OkanameConnector owner={owner} linking={linking} disabled={busy || !!review} setLinking={setLinking} onLinked={bring}/>
+    <button className="button secondary" type="button" onClick={() => void bring()} disabled={busy || linking || !!review}><RefreshCw size={17}/>{busy ? 'Trayendo datos…' : 'Traer datos de Okaname'}</button>
     {error && !review && <p className="form-error" role="alert">{error}</p>}
     {result && <div role="status" className="form-stack">
       <p>Okaname actualizado en Minori. {result.newProducts} productos nuevos, {result.linkedProducts} vinculados, {result.newMovements} movimientos nuevos y {result.linkedMovements} conciliados. {result.statements} cierres recibidos.</p>

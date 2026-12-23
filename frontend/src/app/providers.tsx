@@ -129,7 +129,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
   return <SessionContext.Provider value={{ user: state?.user ?? null, loading, sessionError, sessionValid, invalidateSession, signIn, register, changeAlias, signOut }}>{children}</SessionContext.Provider>;
 }
 export const useSession = () => { const context = useContext(SessionContext); if (!context) throw new Error('SessionProvider requerido'); return context; };
-const DataContext = createContext<{ data: FinancialData; revision: number; update: (command: FinanceCommand, expectedRevision?: number) => Promise<FinancialData>; refreshFinance: () => Promise<void>; reset: () => Promise<void>; saving: boolean; movementDraft: MovementDraft | null; setMovementDraft: (draft: MovementDraft | null) => void } | null>(null);
+const DataContext = createContext<{ data: FinancialData; revision: number; update: (command: FinanceCommand, expectedRevision?: number) => Promise<FinancialData>; refreshFinance: () => Promise<number>; reset: () => Promise<void>; saving: boolean; movementDraft: MovementDraft | null; setMovementDraft: (draft: MovementDraft | null) => void } | null>(null);
 export function DataProvider({ userId, children }: PropsWithChildren<{ userId: string }>) {
   const [snapshot, setSnapshot] = useState<FinancialSnapshot | null>(null);
   const current = useRef<FinancialSnapshot | null>(null);
@@ -177,6 +177,7 @@ export function DataProvider({ userId, children }: PropsWithChildren<{ userId: s
   return <DataContext.Provider value={{ data: snapshot.data, revision: snapshot.revision, update, saving, movementDraft, setMovementDraft, refreshFinance: async () => {
     const next = await financeApi.load(userId);
     if (!current.current || next.revision >= current.current.revision) accept(next);
+    return current.current?.revision ?? next.revision;
   }, reset: async () => { await update({kind:'reset'}); setMovementDraft(null); } }}>
     {saving && <div className="local-storage-notice" role="status">Guardando en el servidor...</div>}
     {storageError && <div className="local-storage-notice form-error" role="alert">{storageError} <button className="button secondary" onClick={() => setStorageError('')}>Cerrar aviso</button></div>}

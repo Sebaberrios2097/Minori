@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link2 } from 'lucide-react';
-import { useSession } from '../app/providers';
 import { ApiError, okanameApi, type OkanameConnectorState } from '../data/account-api';
 
 type ConnectorSdk = {
@@ -36,14 +35,14 @@ function loadConnector(): Promise<ConnectorSdk> {
   return loadingSdk;
 }
 
-export function OkanameConnector() {
-  const { user } = useSession();
-  return user ? <ConnectorControls key={user.id} owner={user.id}/> : null;
-}
-
-function ConnectorControls({ owner }: { owner: string }) {
+export function OkanameConnector({ owner, linking, disabled, setLinking, onLinked }: {
+  owner: string;
+  linking: boolean;
+  disabled: boolean;
+  setLinking: (linking: boolean) => void;
+  onLinked: () => Promise<void>;
+}) {
   const [state, setState] = useState<OkanameConnectorState>();
-  const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const mounted = useRef(false);
@@ -61,7 +60,7 @@ function ConnectorControls({ owner }: { owner: string }) {
 
   async function complete(intentId: string) {
     if (!mounted.current) return;
-    setBusy(true);
+    setLinking(true);
     setError('');
     setMessage('');
     try {
@@ -73,19 +72,25 @@ function ConnectorControls({ owner }: { owner: string }) {
         if (!mounted.current) return;
         result = await okanameApi.completeLink(owner, intentId);
       }
-      setMessage(result.pending ? 'Okaname aún está preparando el vínculo. Puedes comprobarlo de nuevo en unos momentos.'
-        : 'Banco vinculado en live. Usa «Traer datos de Okaname» para actualizar tus cuentas.');
-      setState(await okanameApi.connector(owner));
+      if (!mounted.current) return;
+      void okanameApi.connector(owner).then(next => { if (mounted.current) setState(next); }).catch(() => undefined);
+      if (result.pending) {
+        setMessage('Okaname aún está preparando el vínculo. Puedes comprobarlo de nuevo en unos momentos.');
+      } else {
+        setMessage('Banco vinculado.');
+        setLinking(false);
+        await onLinked();
+      }
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'No se pudo completar el vínculo.');
       if (failure instanceof ApiError && [404, 410].includes(failure.status)) {
         void okanameApi.connector(owner).then(setState).catch(() => undefined);
       }
-    } finally { setBusy(false); }
+    } finally { setLinking(false); }
   }
 
   async function connect() {
-    setBusy(true);
+    setLinking(true);
     setError('');
     setMessage('');
     try {
@@ -100,7 +105,7 @@ function ConnectorControls({ owner }: { owner: string }) {
         onSuccess: () => { void complete(intent.intentId); },
         onExit: event => {
           if (!mounted.current) return;
-          setBusy(false);
+          setLinking(false);
           if (event.reason !== 'user_closed' && event.reason !== 'user_stopped') {
             setError(event.error === 'originNotAllowed'
               ? 'El dominio de Minori aún no está autorizado para abrir el conector de Okaname en live.'
@@ -111,7 +116,7 @@ function ConnectorControls({ owner }: { owner: string }) {
       }).open();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'No se pudo abrir el conector de Okaname.');
-      setBusy(false);
+      setLinking(false);
     }
   }
 
@@ -119,11 +124,11 @@ function ConnectorControls({ owner }: { owner: string }) {
   const links = state.ready ? state.links : [];
   const pending = links.filter(link => !link.institutionCode);
   return <>
-    <button type="button" className="button secondary" disabled={!state.ready || busy} onClick={() => void connect()}>
-      <Link2 size={17} aria-hidden="true"/> {busy ? 'Vinculando…' : 'Vincular banco con Okaname'}
+    <button type="button" className="button secondary" disabled={!state.ready || linking || disabled} onClick={() => void connect()}>
+      <Link2 size={17} aria-hidden="true"/> {linking ? 'Vinculando…' : 'Vincular banco con Okaname'}
     </button>
     {!state.ready && <p className="form-help">Falta habilitar el almacenamiento del conector en Minori.</p>}
-    {pending.map(link => <button key={link.intentId} type="button" className="button secondary" disabled={busy} onClick={() => void complete(link.intentId)}>
+    {pending.map(link => <button key={link.intentId} type="button" className="button secondary" disabled={linking || disabled} onClick={() => void complete(link.intentId)}>
       Completar vínculo del {new Date(link.createdAt).toLocaleString('es-CL')}
     </button>)}
     {message && <p className="form-help" role="status">{message}</p>}
