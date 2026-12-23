@@ -17,6 +17,8 @@ public record OkanameSnapshot(DateTimeOffset UpdatedAt, DateOnly From, DateOnly 
     OkanameMovement[] Movements, int OmittedMovements, bool ArtworkUnavailable, OkanameBill[]? Bills = null, bool HasBillingAccess = false);
 
 public sealed class OkanameReadException(string message) : Exception(message);
+public sealed class OkanameLinkPendingException : Exception;
+public sealed class OkanameLinkExpiredException : Exception;
 
 public sealed class OkanameClient(HttpClient http, IOptions<OkanameOptions> configuration)
 {
@@ -26,7 +28,32 @@ public sealed class OkanameClient(HttpClient http, IOptions<OkanameOptions> conf
     const int MaxRows = 10000;
     readonly OkanameOptions options = configuration.Value;
 
-    public async Task<OkanameSnapshot> Read(DateTimeOffset now, CancellationToken ct)
+    public record LinkIntent(Guid Id, string ConnectorToken, DateTimeOffset ExpiresAt);
+    public record ExchangedLink(Guid Id, Guid LinkIntentId, string Token, string InstitutionCode);
+
+    public async Task<LinkIntent> CreateLinkIntent(CancellationToken ct)
+    {
+        using var request = CreateRequest(HttpMethod.Post, "/api/link-intents");
+        request.Content = JsonContent.Create(new { mode = "connect", country = "CL", credentialStorage = "user_choice", tokenFormat = "typed-v1" });
+        var intent = await Send<LinkIntent>(request, ct);
+        if (intent.Id == Guid.Empty || intent.ConnectorToken is null || !OkanameOptions.ValidKey(intent.ConnectorToken, "connector_token_")
+            || intent.ExpiresAt <= DateTimeOffset.UtcNow)
+            throw new OkanameReadException("Okaname devolvió un intento de conexión incompleto.");
+        return intent;
+    }
+
+    public async Task<ExchangedLink> ExchangeLinkIntent(Guid intentId, CancellationToken ct)
+    {
+        using var request = CreateRequest(HttpMethod.Post, "/api/link-tokens/exchange");
+        request.Content = JsonContent.Create(new { linkIntentId = intentId });
+        var link = await Send<ExchangedLink>(request, ct, exchangingLink: true);
+        if (link.Id == Guid.Empty || link.LinkIntentId != intentId || link.Token is null || !OkanameOptions.ValidKey(link.Token, "link_token_")
+            || link.InstitutionCode is not { Length: >= 1 and <= 100 } || !link.InstitutionCode.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-'))
+            throw new OkanameReadException("Okaname devolvió un vínculo de conexión incompleto.");
+        return link;
+    }
+
+    public async Task<OkanameSnapshot> Read(DateTimeOffset now, CancellationToken ct, IReadOnlyCollection<string>? storedLinks = null)
     {
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, Santiago).DateTime);
         var from = today.AddDays(1 - options.HistoryDays);
@@ -68,20 +95,20 @@ public sealed class OkanameClient(HttpClient http, IOptions<OkanameOptions> conf
             offset += page.Rows.Length;
             if (offset == expected) break;
         }
-        var details = await ReadDetails(supported, movements, ct);
+        var details = await ReadDetails(supported, movements, (storedLinks ?? []).Concat(options.LinkTokens), ct);
         return new(now, from, today, supported.Select(p => MapProduct(p, details.Skins.GetValueOrDefault(p.Id))).ToArray(),
             movements.Select(m => details.Transfers.TryGetValue(m.Id, out var transfer) ? m with { IsTransfer = transfer } : m).ToArray(),
             omitted, details.Unavailable, details.Bills.ToArray(), details.HasBillingAccess);
     }
 
-    async Task<LinkedDetails> ReadDetails(ProviderProduct[] products, List<OkanameMovement> movements, CancellationToken ct)
+    async Task<LinkedDetails> ReadDetails(ProviderProduct[] products, List<OkanameMovement> movements, IEnumerable<string> linkTokens, CancellationToken ct)
     {
         var result = new LinkedDetails();
         if (products.Length == 0) return result;
         var byId = products.ToDictionary(p => p.Id, StringComparer.Ordinal);
         var movementIds = movements.ToDictionary(m => m.Id, m => m.ProductId, StringComparer.Ordinal);
         var read = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var token in options.LinkTokens.Distinct(StringComparer.Ordinal).Take(20))
+        foreach (var token in linkTokens.Distinct(StringComparer.Ordinal).Take(20))
         {
             if (!OkanameOptions.ValidKey(token, "link_token_")) { result.Unavailable = true; continue; }
             Delta<ArtRow> page;
@@ -145,10 +172,21 @@ public sealed class OkanameClient(HttpClient http, IOptions<OkanameOptions> conf
 
     async Task<T> GetPage<T>(string route, Dictionary<string, string?> query, string? linkToken, CancellationToken ct) where T : class
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, QueryHelpers.AddQueryString(route, query));
+        using var request = CreateRequest(HttpMethod.Get, QueryHelpers.AddQueryString(route, query));
+        if (linkToken is not null) request.Headers.Add("X-Link-Token", linkToken);
+        return await Send<T>(request, ct);
+    }
+
+    HttpRequestMessage CreateRequest(HttpMethod method, string route)
+    {
+        var request = new HttpRequestMessage(method, route);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", options.PublicKey);
         request.Headers.Add("X-Secret-Key", options.SecretKey);
-        if (linkToken is not null) request.Headers.Add("X-Link-Token", linkToken);
+        return request;
+    }
+
+    async Task<T> Send<T>(HttpRequestMessage request, CancellationToken ct, bool exchangingLink = false) where T : class
+    {
         try
         {
             using var response = await http.SendAsync(request, ct);
@@ -156,6 +194,16 @@ public sealed class OkanameClient(HttpClient http, IOptions<OkanameOptions> conf
                 throw new OkanameReadException("Okaname rechazó el acceso. Verifica el ambiente, las llaves y el tipo de cuenta Persona.");
             if (response.StatusCode == HttpStatusCode.TooManyRequests)
                 throw new OkanameReadException("Okaname limitó temporalmente las consultas. Intenta más tarde.");
+            if (response.StatusCode == HttpStatusCode.PaymentRequired)
+                throw new OkanameReadException("Okaname requiere un plan habilitado para esta operación en live.");
+            if (exchangingLink && response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
+                throw new OkanameLinkExpiredException();
+            if (exchangingLink && response.StatusCode == HttpStatusCode.Conflict)
+            {
+                var problem = await response.Content.ReadFromJsonAsync<ProviderError>(Json, ct);
+                if (problem?.Code == "LINK_NOT_READY") throw new OkanameLinkPendingException();
+                throw new OkanameReadException("Okaname no pudo completar la sincronización inicial del banco.");
+            }
             if (!response.IsSuccessStatusCode) throw new OkanameReadException("No se pudo leer desde Okaname. Se conserva la última actualización.");
             var result = await response.Content.ReadFromJsonAsync<Envelope<T>>(Json, ct);
             return result is { Success: true, Data: not null } ? result.Data : throw new OkanameReadException("Okaname devolvió una respuesta incompleta.");
@@ -181,6 +229,7 @@ public sealed class OkanameClient(HttpClient http, IOptions<OkanameOptions> conf
     static string Display(string? value, string fallback) => string.IsNullOrWhiteSpace(value) ? fallback : value.Trim()[..Math.Min(value.Trim().Length, 240)];
 
     record Envelope<T>(bool Success, T? Data);
+    record ProviderError(string? Code);
     record ProviderPage<T>(T[] Rows, int Total);
     record ProviderInstitution(string Name, string? IconUrl);
     record ProviderProduct(string Id, string Type, string Name, string? Last4, DateTimeOffset UpdatedAt, string ConnectionStatus,

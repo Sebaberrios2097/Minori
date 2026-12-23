@@ -7,6 +7,7 @@ import { Empty, SideDrawer, MonthPicker, SectionTitle } from '../components/ui';
 import { AccountForm, CommitmentForm } from './forms';
 import { ManagedProductCard } from './managed-product-card';
 import { OkanameImport } from './okaname-import';
+import { OkanameConnector } from './okaname-connector';
 import { frequencyLabel, commitmentItemsThrough, futureCommitmentItems } from '../domain/commitments';
 import type { Category, Commitment, DueItem, FinancialProduct, ProductType } from '../domain/models';
 import { CenteredMovementDialog } from '../components/movement-ui';
@@ -22,7 +23,7 @@ export function Accounts() {
   const previousLink = params.get('producto');
   if (previousLink) return <Navigate to={productPath(previousLink)} replace/>;
   return <>
-    <div className="page-heading"><div><h1>Cuentas y tarjetas<span className="accent-dot">.</span></h1><p>Administra tus productos sin mezclar dinero y cupo de crédito.</p></div><div className="heading-actions"><OkanameImport/><button className="button primary" onClick={() => setAdding('depositary')}><Plus size={19}/> Agregar producto</button></div></div>
+    <div className="page-heading"><div><h1>Cuentas y tarjetas<span className="accent-dot">.</span></h1><p>Administra tus productos sin mezclar dinero y cupo de crédito.</p></div><div className="heading-actions"><OkanameConnector/><OkanameImport/><button className="button primary" onClick={() => setAdding('depositary')}><Plus size={19}/> Agregar producto</button></div></div>
     {sections.map(s => <section className="account-group" key={s.key}>
       <ProductStrip title={s.title} subtitle={s.subtitle}>
         {s.products.map(p => <ManagedProductCard key={p.id} product={p}/>)}

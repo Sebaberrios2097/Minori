@@ -84,4 +84,10 @@ export const okanameApi = {
   refresh: (owner: string) => request<OkanameState>('/okaname/refresh', 'POST', undefined, owner),
   reconcile: (owner: string, revision: number, snapshotAt: string, products: Record<string,string>, movements: Record<string,string>) =>
     request<OkanameReconciliation>('/okaname/reconcile', 'POST', { revision, snapshotAt, products, movements, apply: true }, owner),
+  connector: (owner: string) => request<OkanameConnectorState>('/okaname/connector', 'GET', undefined, owner),
+  startLink: (owner: string) => request<{ intentId: string; connectorToken: string; publicKey: string }>('/okaname/connector/intents', 'POST', undefined, owner),
+  completeLink: (owner: string, intentId: string) => request<{ pending: boolean }>(`/okaname/connector/intents/${encodeURIComponent(intentId)}/complete`, 'POST', undefined, owner),
 };
+
+export type OkanameConnectorState = { available: false } | { available: true; ready: false }
+  | { available: true; ready: true; links: { intentId: string; createdAt: string; institutionCode?: string }[] };

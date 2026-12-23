@@ -14,12 +14,13 @@ public static class OkanameEndpoints
         group.MapGet("/", Get);
         group.MapPost("/refresh", Refresh);
         group.MapPost("/reconcile", Reconcile);
+        group.MapOkanameConnector();
     }
 
     public record ReconcileRequest(DateTimeOffset SnapshotAt, long Revision, bool Apply = false,
         Dictionary<string,string>? Products = null, Dictionary<string,string>? Movements = null);
 
-    static async Task<IResult> Reconcile(ReconcileRequest request, HttpContext context, MinoriDb db, OkanameSync sync,
+    static async Task<IResult> Reconcile(ReconcileRequest request, HttpContext context, MinoriDb db, OkanameSync sync, OkanameLinkStore links,
         IOptions<OkanameOptions> config, CancellationToken ct)
     {
         var session = await AccountEndpoints.Current(context, db, ct);
@@ -45,7 +46,8 @@ public static class OkanameEndpoints
                 plan.LinkedMovements, plan.Statements, source.HasBillingAccess, source.ArtworkUnavailable, source.OmittedMovements,
                 cardsWithoutArtwork = source.Products.Count(p => p.Type == "credit-card" && p.ArtworkUrl is null),
                 artworkOriginsConfigured = options.AllowedImageOrigins.Length > 0,
-                artworkLinkConfigured = options.LinkTokens.Any(token => OkanameOptions.ValidKey(token, "link_token_")),
+                artworkLinkConfigured = options.LinkTokens.Any(token => OkanameOptions.ValidKey(token, "link_token_"))
+                    || options.ConnectorEnabled && (await links.List(ct)).Any(link => link.InstitutionCode != null),
                 applied, ready = plan.Data != null });
         }
         catch (FinanceException ex) { return Results.Problem(statusCode:400, detail:ex.Message); }
@@ -110,7 +112,10 @@ public sealed class OkanameSync(IServiceScopeFactory scopes, IOptions<OkanameOpt
             var previous = await ReadSaved(db, ct);
             var client = scope.ServiceProvider.GetRequiredService<OkanameClient>();
             var requestedAt = DateTimeOffset.UtcNow;
-            var next = await client.Read(requestedAt, ct);
+            var tokens = options.ConnectorEnabled
+                ? await scope.ServiceProvider.GetRequiredService<OkanameLinkStore>().ReadTokens(ct)
+                : [];
+            var next = await client.Read(requestedAt, ct, tokens);
             if (next.ArtworkUnavailable && previous is not null)
             {
                 var byId = previous.Products.ToDictionary(p => p.Id);

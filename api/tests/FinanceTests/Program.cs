@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
@@ -255,6 +256,16 @@ var okanameOptions = new OkanameOptions { OwnerId = owner, Environment = "live",
 Check(okanameOptions.IsConfigured && !new OkanameOptions { OwnerId = owner, Environment = "live", PublicKey = "pk_live_fixture", SecretKey = "sk_test_fixture" }.IsConfigured
     && !new OkanameOptions { OwnerId = owner, PublicKey = "pk_live_fixture", SecretKey = "sk_live_fixture" }.IsConfigured,
     "Okaname keys must match the configured environment, and live keys never run under the default sandbox");
+using var connectorHttp = new HttpClient(new SyntheticConnectorHandler()) { BaseAddress = new("https://api.okaname.ai/") };
+var connector = new OkanameClient(connectorHttp, Options.Create(okanameOptions));
+var connectorIntent = await connector.CreateLinkIntent(CancellationToken.None);
+Check(connectorIntent.Id == SyntheticConnectorHandler.IntentId && connectorIntent.ConnectorToken == "connector_token_fixture",
+    "The server creates a live connector intent and receives the short-lived SDK token");
+try { await connector.ExchangeLinkIntent(connectorIntent.Id, CancellationToken.None); throw new Exception("Incomplete initial sync was accepted"); }
+catch (OkanameLinkPendingException) { count++; }
+var connectorLink = await connector.ExchangeLinkIntent(connectorIntent.Id, CancellationToken.None);
+Check(connectorLink.LinkIntentId == connectorIntent.Id && connectorLink.Token == "link_token_fixture",
+    "A server-created intent can be exchanged after initial sync without a browser exchange token");
 var handler = new SyntheticOkanameHandler();
 using var okanameHttp = new HttpClient(handler) { BaseAddress = new("https://api.okaname.ai/") };
 var okaname = new OkanameClient(okanameHttp, Options.Create(okanameOptions));
@@ -369,13 +380,16 @@ if (Environment.GetEnvironmentVariable("MINORI_OKANAME_TEST_DATABASE") is { Leng
     var testOwner = Guid.NewGuid();
     var today = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("America/Santiago"))
         .ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
-    var pgOptions = Options.Create(new OkanameOptions { OwnerId = testOwner, Environment = "live", PublicKey = "pk_live_fixture", SecretKey = "sk_live_fixture", Institution = "CL_FIXTURE" });
+    var storageKey = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+    var pgOptions = Options.Create(new OkanameOptions { OwnerId = testOwner, Environment = "live", PublicKey = "pk_live_fixture", SecretKey = "sk_live_fixture",
+        Institution = "CL_FIXTURE", LinkStorageKey = storageKey, ImageOrigins = ["https://assets.example.invalid"] });
     var pgHandler = new SyntheticOkanameHandler(today);
     var services = new ServiceCollection();
     services.AddDbContext<MinoriDb>(configuration => configuration.UseNpgsql(testDatabase));
     services.AddSingleton(pgOptions);
     services.AddTransient(_ => new OkanameClient(new HttpClient(pgHandler, disposeHandler:false) { BaseAddress = new("https://api.okaname.ai/") }, pgOptions));
     services.AddSingleton<OkanameSync>();
+    services.AddScoped<OkanameLinkStore>();
     await using var provider = services.BuildServiceProvider();
     await using var scope = provider.CreateAsyncScope();
     var db = scope.ServiceProvider.GetRequiredService<MinoriDb>();
@@ -384,12 +398,29 @@ if (Environment.GetEnvironmentVariable("MINORI_OKANAME_TEST_DATABASE") is { Leng
     db.Accounts.Add(fixture);
     await db.SaveChangesAsync();
     var sync = provider.GetRequiredService<OkanameSync>();
+    var linkStore = scope.ServiceProvider.GetRequiredService<OkanameLinkStore>();
     try
     {
+        await linkStore.Add(connectorIntent.Id, CancellationToken.None);
+        Check((await linkStore.Find(connectorIntent.Id, CancellationToken.None))?.InstitutionCode is null
+            && (await linkStore.ReadTokens(CancellationToken.None)).Length == 0, "A pending connector intent has no token");
+        var otherStore = new OkanameLinkStore(db, Options.Create(new OkanameOptions
+            { OwnerId = Guid.NewGuid(), Environment = "live", PublicKey = "pk_live_fixture", SecretKey = "sk_live_fixture", LinkStorageKey = storageKey }));
+        Check(await otherStore.Find(connectorIntent.Id, CancellationToken.None) is null, "Connector intents are isolated by owner");
+        Check(await linkStore.Complete(connectorIntent.Id, connectorLink.Id, connectorLink.InstitutionCode, connectorLink.Token, CancellationToken.None) == 1
+            && await linkStore.Complete(connectorIntent.Id, connectorLink.Id, connectorLink.InstitutionCode, connectorLink.Token, CancellationToken.None) == 0,
+            "Completing the same connector intent twice saves only one link");
+        var encrypted = await db.Database.SqlQuery<string>($"""
+            SELECT encrypted_token AS "Value" FROM okaname_connector_links WHERE account_id={testOwner}
+            """).SingleAsync();
+        Check(!encrypted.Contains(connectorLink.Token, StringComparison.Ordinal)
+            && (await linkStore.ReadTokens(CancellationToken.None)).SequenceEqual([connectorLink.Token])
+            && (await otherStore.ReadTokens(CancellationToken.None)).Length == 0, "Saved tokens are encrypted and only the owning service scope can read them");
         var first = await sync.Refresh(CancellationToken.None);
         var stored = await sync.ReadSaved(CancellationToken.None);
-        Check(first != null && stored?.Movements.Length == 200 && first.UpdatedAt == stored.UpdatedAt,
-            "Okaname migration and store persist the complete snapshot");
+        Check(first != null && stored?.Movements.Length == 200 && first.UpdatedAt == stored.UpdatedAt
+            && stored.Products.Single().ArtworkUrl == "https://assets.example.invalid/card.png",
+            "A stored connector token enriches and persists the Persona snapshot without environment link tokens");
         pgHandler.RepeatLast = true;
         try { await sync.Refresh(CancellationToken.None); throw new Exception("Incomplete Okaname result was persisted"); }
         catch (OkanameReadException) { count++; }
@@ -401,9 +432,41 @@ if (Environment.GetEnvironmentVariable("MINORI_OKANAME_TEST_DATABASE") is { Leng
         db.Accounts.Remove(fixture);
         await db.SaveChangesAsync();
     }
-    Check(await sync.ReadSaved(CancellationToken.None) is null, "Okaname snapshot is removed with the owner");
+    Check(await sync.ReadSaved(CancellationToken.None) is null && (await linkStore.List(CancellationToken.None)).Length == 0,
+        "The Okaname snapshot and encrypted links are removed with the owner");
 }
 Console.WriteLine($"{count} financial domain assertions passed.");
+
+sealed class SyntheticConnectorHandler : HttpMessageHandler
+{
+    public static readonly Guid IntentId = Guid.Parse("aaaaaaaa-0000-4000-8000-000000000001");
+    static readonly Guid LinkId = Guid.Parse("aaaaaaaa-0000-4000-8000-000000000002");
+    bool initialSyncComplete;
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        if (request.Method != HttpMethod.Post || request.Headers.Authorization?.Parameter != "pk_live_fixture"
+            || !request.Headers.TryGetValues("X-Secret-Key", out var secret) || secret.Single() != "sk_live_fixture")
+            throw new Exception("Connector requests must use server-side live authorization");
+        using var body = System.Text.Json.JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
+        if (request.RequestUri!.AbsolutePath == "/api/link-intents")
+        {
+            if (body.RootElement.GetProperty("mode").GetString() != "connect" || body.RootElement.GetProperty("country").GetString() != "CL"
+                || body.RootElement.GetProperty("tokenFormat").GetString() != "typed-v1") throw new Exception("Incorrect connector intent request");
+            return Reply(HttpStatusCode.OK, new { success = true, data = new { id = IntentId, connectorToken = "connector_token_fixture", expiresAt = DateTimeOffset.UtcNow.AddMinutes(15) } });
+        }
+        if (request.RequestUri.AbsolutePath != "/api/link-tokens/exchange" || body.RootElement.GetProperty("linkIntentId").GetGuid() != IntentId
+            || body.RootElement.TryGetProperty("exchangeToken", out _)) throw new Exception("Exchange used an unbound connector token");
+        if (!initialSyncComplete)
+        {
+            initialSyncComplete = true;
+            return Reply(HttpStatusCode.Conflict, new { code = "LINK_NOT_READY" });
+        }
+        return Reply(HttpStatusCode.OK, new { success = true, data = new { id = LinkId, linkIntentId = IntentId, token = "link_token_fixture", institutionCode = "CL_FIXTURE" } });
+    }
+
+    static HttpResponseMessage Reply(HttpStatusCode status, object body) => new(status) { Content = System.Net.Http.Json.JsonContent.Create(body) };
+}
 
 sealed class SyntheticOkanameHandler(string today = "2026-12-21") : HttpMessageHandler
 {

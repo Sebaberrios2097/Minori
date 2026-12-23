@@ -48,8 +48,13 @@ OpenAPI: http://127.0.0.1:5090/openapi/v1.json (solo desarrollo). JSON camelCase
 | GET | /okaname | Devuelve el último estado de Okaname del propietario configurado |
 | POST | /okaname/refresh | Lee de Okaname y guarda el estado observado; no inicia una conexión bancaria |
 | POST | /okaname/reconcile | Propone o aplica la conciliación de la lectura guardada con el agregado financiero |
+| GET | /okaname/connector | Estado del conector `live` para el propietario configurado y lista de intentos y vínculos |
+| POST | /okaname/connector/intents | Crea un intento y devuelve su ID, la llave pública y el token temporal del SDK |
+| POST | /okaname/connector/intents/{intentId}/complete | Canjea el intento propio después de la sincronización inicial y guarda el vínculo cifrado |
 
 `POST /okaname/reconcile` recibe `snapshotAt`, `revision`, `apply` (opcional, `false` por defecto) y los mapas opcionales `products` y `movements`. Cada mapa asocia un ID de Okaname a un ID de Minori o a `new`. Una lectura o revisión obsoleta devuelve 409. Si hay coincidencias que requieren una decisión, devuelve sus opciones con `ready: false`. Con un plan completo y `apply: true`, guarda el agregado, avanza la revisión y devuelve `applied: true`. La ruta está limitada al propietario configurado en Okaname.
+
+Las rutas del conector requieren la sesión y `X-Minori-Owner` del propietario configurado. La finalización devuelve `pending: true` mientras Okaname espera la sincronización y `pending: false` cuando el token queda guardado. Repetir la finalización de un intento completado devuelve el mismo estado. Las respuestas del conector nunca incluyen el token permanente del banco. Ver [habilitación en producción](../docs/okaname.md#vincular-un-banco-en-live-desde-cuentas).
 
 <!-- Contrato legal anterior, suspendido durante el uso privado:
 El alta requiere adult, terms, privacy y legalVersion 1.0; no existe testOnly. /auth/login devuelve 428 tras verificar las credenciales cuando falta la aceptación 1.0; volver a enviar credenciales y terms, privacy y legalVersion para registrar la aceptación con fecha propia. No se elevan las evidencias antiguas a versión 1.0. DELETE /account requiere el JSON con password y el propietario esperado. No se recopila analítica.

@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+
 namespace Minori.Api.Okaname;
 
 public sealed class OkanameOptions
@@ -11,10 +13,28 @@ public sealed class OkanameOptions
     public int RefreshMinutes { get; init; }
     public string[] LinkTokens { get; init; } = [];
     public string[] ImageOrigins { get; init; } = [];
+    public string LinkStorageKey { get; init; } = "";
 
     public bool IsConfigured => OwnerId != Guid.Empty && Environment is "test" or "live"
         && ValidKey(PublicKey, $"pk_{Environment}_") && ValidKey(SecretKey, $"sk_{Environment}_")
         && HistoryDays is >= 1 and <= 730 && Institution.Length <= 100;
+
+    public bool ConnectorEnabled
+    {
+        get
+        {
+            if (!IsConfigured || Environment != "live") return false;
+            var valid = TryGetLinkStorageKey(out var key);
+            CryptographicOperations.ZeroMemory(key);
+            return valid;
+        }
+    }
+
+    internal bool TryGetLinkStorageKey(out byte[] key)
+    {
+        key = new byte[32];
+        return Convert.TryFromBase64String(LinkStorageKey, key, out var size) && size == key.Length;
+    }
 
     public string[] AllowedImageOrigins => ImageOrigins
         .Select(Origin)
