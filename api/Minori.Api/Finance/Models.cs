@@ -50,6 +50,7 @@ public record Transaction(string Id, string ProductId, string Name, string Descr
     public CommitmentLink? CommitmentLink { get; init; }
     public string? OkanameKey { get; init; }
     public string? BillingStatus { get; init; }
+    public bool? RulesLocked { get; init; }
 }
 public record DueItem(string Id, [property:JsonIgnore(Condition=JsonIgnoreCondition.Never)] string? Date, long AmountMinor, long PaidMinor);
 public record Frequency(int Every, string Unit);
@@ -59,7 +60,13 @@ public record Commitment(string Id, string Name, string Direction, string Curren
     string? Description = null, string? CategoryId = null, Schedule? Schedule = null, string? CardProductId = null);
 public record Instrument(string Id, string ProductId, string Type, string Name, string? Last4 = null, string? Brand = null);
 public record FinancialData(Product[] Products, Instrument[] Instruments, Transaction[] Transactions, Category[] Categories, Commitment[] Commitments,
-    string? DefaultMovementProductId = null);
+    string? DefaultMovementProductId = null)
+{
+    public MovementRule[] MovementRules { get; init; } = [];
+}
+public record MovementRuleCondition(string Field, string Operator, string? Value = null, Money? Amount = null, long? UpperMinor = null);
+public record MovementRuleAction(string? CategoryId = null, string? Kind = null, string? CounterpartProductId = null);
+public record MovementRule(string Id, string Name, bool Enabled, MovementRuleCondition[] Conditions, MovementRuleAction Action);
 public record FinancialSnapshot(long Revision, FinancialData Data);
 public record FinancialEdit(string Date, long Minor, string Kind, string ProductId, string? DestinationId = null);
 public record MovementEdit(string Name, string? Note = null, string? CategoryId = null, FinancialEdit? Financial = null, bool UpdateCommitmentLink = false, CommitmentLink? CommitmentLink = null);
@@ -84,6 +91,10 @@ public record FinanceCommand(long Revision, string Kind)
     public CommitmentLink? Link { get; init; }
     public InstallmentPlan? InstallmentPlan { get; init; }
     public bool? IncludedOnReferenceDate { get; init; }
+    public MovementRule? Rule { get; init; }
+    public string? RuleId { get; init; }
+    public int RuleDirection { get; init; }
+    public bool ApplyToPast { get; init; }
 }
 public sealed class FinancialProfile
 {

@@ -308,6 +308,73 @@ handler.RepeatLast = true;
 try { await okaname.Read(now, CancellationToken.None); throw new Exception("Repeated provider data was accepted"); }
 catch (OkanameReadException) { count++; }
 
+var ruleData = FinanceRules.Initial(owner);
+var expenseCategories = ruleData.Categories.Where(c => c.ParentId is not null && c.Uses == "expense").Take(2).ToArray();
+var firstRuleCategory = expenseCategories[0].Id;
+var secondRuleCategory = expenseCategories[1].Id;
+var sourceAccount = new Product("rule-source", "Cuenta de origen ficticia", "CL", "depositary", "manual", true, []) { AvailableBalance = new("CLP", 100000) };
+var targetAccount = new Product("rule-target", "Cuenta de destino ficticia", "CL", "depositary", "manual", true, []) { AvailableBalance = new("CLP", 0) };
+ruleData = ruleData with { Products = [..ruleData.Products, sourceAccount, targetAccount] };
+var priorityRule = new MovementRule("rule-first", "Compras ficticias", true,
+    [new("description", "contains", "cafeteria"), new("name", "equals", "COMPRA"), new("amount", "between", Amount: new("CLP", 2000), UpperMinor: 5000),
+        new("product", "equals", sourceAccount.Id), new("source", "equals", "manual")],
+    new(firstRuleCategory, "expense"));
+var secondaryRule = new MovementRule("rule-secondary", "Compras generales", true, [new("name", "equals", "Compra")], new(secondRuleCategory));
+FinancialData SaveRule(FinancialData data, MovementRule rule, bool history = false) => FinanceRules.Apply(data, owner, new(0, "save-movement-rule") { Rule = rule, ApplyToPast = history });
+FinancialData RuleMovement(FinancialData data, Transaction entry) => FinanceRules.Apply(data, owner, new(0, "create-movement") { Transactions = [entry] });
+var exactMovement = new Transaction("rule-exact", sourceAccount.Id, "Compra", "CAFETERÍA ficticia", new("CLP", -5000), "2026-12-10", "expense", "manual");
+var twoRules = SaveRule(SaveRule(ruleData, priorityRule), secondaryRule);
+Check(RuleMovement(twoRules, exactMovement).Transactions.Single().CategoryId == firstRuleCategory,
+    "Rules combine separate normalized name, description, amount, product and source conditions in order");
+Check(RuleMovement(twoRules, exactMovement with { Description = "Compra genérica" }).Transactions.Single().CategoryId == secondRuleCategory
+    && RuleMovement(twoRules, exactMovement with { Amount = new("CLP", -5001) }).Transactions.Single().CategoryId == secondRuleCategory,
+    "Description and amount conditions independently guard the match");
+var reordered = FinanceRules.Apply(twoRules, owner, new(0, "move-movement-rule") { RuleId = secondaryRule.Id, RuleDirection = -1 });
+Check(RuleMovement(reordered, exactMovement).Transactions.Single().CategoryId == secondRuleCategory, "Moving a rule changes precedence");
+var paused = SaveRule(twoRules, priorityRule with { Enabled = false });
+Check(RuleMovement(paused, exactMovement).Transactions.Single().CategoryId == secondRuleCategory, "Paused rules are ignored");
+Check(RuleMovement(twoRules, exactMovement with { CategoryId = secondRuleCategory }).Transactions.Single().CategoryId == secondRuleCategory,
+    "An explicit category takes precedence over an automatic assignment");
+var oldPurchase = RuleMovement(ruleData, exactMovement);
+Check(SaveRule(oldPurchase, priorityRule).Transactions.Single().CategoryId is null
+    && SaveRule(oldPurchase, priorityRule, history: true).Transactions.Single().CategoryId == firstRuleCategory,
+    "A rule applies to historical movements only when requested");
+var wipedCategory = FinanceRules.Apply(RuleMovement(twoRules, exactMovement), owner, new(0, "edit-movement")
+    { MovementId = exactMovement.Id, Edit = new(exactMovement.Name) });
+Check(SaveRule(wipedCategory, priorityRule, history: true).Transactions.Single() is { CategoryId: null, RulesLocked: true },
+    "Clearing a category manually remains effective through historical application");
+Reject(() => SaveRule(ruleData, priorityRule with { Action = new("category-from-another-owner") }), "Rules must reference subcategories of their owner");
+Reject(() => SaveRule(ruleData, priorityRule with { Action = new(Kind: "transfer", CounterpartProductId: "account-from-another-owner") }),
+    "Rules must reference counterpart products of their owner");
+var bankRule = new MovementRule("rule-bank", "Compras en dólares", true,
+    [new("source", "equals", "okaname"), new("amount", "equals", Amount: new("USD", 1633))], new(firstRuleCategory));
+var automatedBank = FinanceRules.ImportOkaname(SaveRule(bankFixture, bankRule), owner, "live", oneMovement);
+Check(automatedBank.Data.Transactions.Single().CategoryId == firstRuleCategory && automatedBank.Data.Transactions.Single().Amount == movement.Amount,
+    "Okaname imports apply rules using the original currency and amount");
+var kaneRule = bankRule with { Id = "rule-kane", Conditions = [new("source", "equals", "kane")] };
+var kanePurchase = exactMovement with { Id = "kane-rule-fixture", Source = "kane" };
+Check(FinanceRules.Apply(SaveRule(ruleData, kaneRule), owner, new(0, "import-kane-expenses") { Transactions = [kanePurchase] })
+    .Transactions.Single().CategoryId == firstRuleCategory, "Kane imports apply movement rules");
+
+var transferRule = new MovementRule("rule-transfer", "Traspasos ficticios", true,
+    [new("description", "equals", "Traspaso ficticio"), new("product", "equals", sourceAccount.Id)],
+    new(Kind: "transfer", CounterpartProductId: targetAccount.Id));
+var outward = exactMovement with { Id = "rule-out", Description = "Traspaso ficticio" };
+var inward = new Transaction("rule-in", targetAccount.Id, "Abono", "Abono ficticio", new("CLP", 5000), outward.Date, "income", "manual");
+var awaiting = RuleMovement(SaveRule(ruleData, transferRule), outward);
+Check(awaiting.Transactions.Single().Kind == "expense", "Rules do not create a transfer without a real counterpart");
+var paired = RuleMovement(awaiting, inward);
+Check(paired.Transactions.Count(t => t.Kind == "transfer") == 2 && paired.Transactions.Single(t => t.Id == outward.Id).CounterpartId == inward.Id
+    && paired.Products.Single(p => p.Id == sourceAccount.Id).AvailableBalance!.Minor == 95000
+    && paired.Products.Single(p => p.Id == targetAccount.Id).AvailableBalance!.Minor == 5000,
+    "A later opposite record pairs a transfer without moving money twice");
+var rawPair = RuleMovement(RuleMovement(ruleData, outward), inward);
+Check(SaveRule(rawPair, transferRule, history: true).Transactions.All(t => t.Kind == "transfer"), "Historical application can pair both recorded sides");
+var ambiguousPair = RuleMovement(rawPair, inward with { Id = "rule-in-duplicate" });
+Check(SaveRule(ambiguousPair, transferRule, history: true).Transactions.All(t => t.Kind != "transfer"), "A rule does not choose among ambiguous opposites");
+Check(FinanceRules.Apply(paired, owner, new(0, "delete-movement-rule") { RuleId = transferRule.Id }).Transactions.All(t => t.Kind == "transfer"),
+    "Deleting a rule leaves movements already classified by it");
+
 if (Environment.GetEnvironmentVariable("MINORI_OKANAME_TEST_DATABASE") is { Length: > 0 } testDatabase)
 {
     var fixtureOwner = Guid.NewGuid();
@@ -333,8 +400,27 @@ if (Environment.GetEnvironmentVariable("MINORI_OKANAME_TEST_DATABASE") is { Leng
     var kinds = await db.Database.SqlQuery<string>($"SELECT kind AS \"Value\" FROM transactions WHERE account_id={fixtureOwner} ORDER BY id").ToArrayAsync();
     var revision = await db.Database.SqlQuery<long>($"SELECT \"Revision\" AS \"Value\" FROM financial_profiles WHERE \"AccountId\"={fixtureOwner}").SingleAsync();
     Check(kinds.SequenceEqual(["expense", "income"]) && revision == 1, "PostgreSQL confirms prior Okaname movements and invalidates the old revision");
+    var confirmed = fixtureImport.Data with
+    {
+        MovementRules = [transferRule with { Action = new(Kind: "expense"), Conditions = [new("source", "equals", "okaname")] }, bankRule],
+        Transactions = fixtureImport.Data.Transactions.Select(t => t with { RulesLocked = true }).ToArray()
+    };
+    var updatedJson = JsonSerializer.Serialize(confirmed, FinanceRules.Json);
+    await using (var transaction = await db.Database.BeginTransactionAsync())
+    {
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT minori_write_finance({fixtureOwner}, CAST({updatedJson} AS jsonb));");
+        await transaction.CommitAsync();
+    }
+    var reloadedJson = await db.Database.SqlQuery<string>($"SELECT minori_read_finance({fixtureOwner})::text AS \"Value\"").SingleAsync();
+    var reloadedRules = JsonSerializer.Deserialize<FinancialData>(reloadedJson, FinanceRules.Json)!;
+    Check(reloadedRules.MovementRules.Select(r => r.Id).SequenceEqual([transferRule.Id, bankRule.Id])
+        && reloadedRules.Transactions.All(t => t.RulesLocked == true), "PostgreSQL preserves rule priority and manual overrides");
+    var otherRules = await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM movement_rules WHERE account_id={Guid.NewGuid()}").SingleAsync();
+    Check(otherRules == 0, "Stored movement rules are isolated by owner");
     db.Accounts.Remove(fixture);
     await db.SaveChangesAsync();
+    var ownRules = await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM movement_rules WHERE account_id={fixtureOwner}").SingleAsync();
+    Check(ownRules == 0, "Account deletion also removes movement rules");
 }
 Console.WriteLine($"{count} financial domain assertions passed.");
 

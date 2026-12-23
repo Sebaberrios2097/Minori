@@ -90,7 +90,7 @@ public static partial class FinanceRules
     static FinancialData CreateMovement(FinancialData d,Transaction[] entries)
     {
         Require(entries.Length is 1 or 2&&entries.All(t=>t!=null)&&entries.Select(t=>t.Id).Distinct().Count()==entries.Length&&!entries.Any(t=>d.Transactions.Any(o=>o.Id==t.Id)),"Identificadores de movimiento inválidos o duplicados.");
-        foreach(var t in entries){ValidateTransaction(t,d);Require(t.Source=="manual"&&t.Amount.Currency=="CLP"&&t.OkanameKey==null&&t.BillingStatus==null,"Los nuevos movimientos manuales son en CLP.");Require(t.InstallmentPlan==null||t.InstallmentPlan.PaidCount==0||!ImpactsBalance(FindProduct(d,t.ProductId),t),"Las cuotas ya pagadas requieren una compra incluida en el saldo de referencia.");}
+        foreach(var t in entries){ValidateTransaction(t,d);Require(t.Source=="manual"&&t.Amount.Currency=="CLP"&&t.OkanameKey==null&&t.BillingStatus==null&&t.RulesLocked==null,"Los nuevos movimientos manuales son en CLP.");Require(t.InstallmentPlan==null||t.InstallmentPlan.PaidCount==0||!ImpactsBalance(FindProduct(d,t.ProductId),t),"Las cuotas ya pagadas requieren una compra incluida en el saldo de referencia.");}
         if(entries.Length==2){Require(entries.All(Internal),"Solo una transferencia admite dos registros.");ValidatePair(entries[0],entries[1],d);}
         else Require(!Internal(entries[0]),"La transferencia requiere una contraparte.");
         return ApplyDeltas(d,[],entries) with {Transactions=[..entries,..d.Transactions]};
@@ -129,7 +129,7 @@ public static partial class FinanceRules
         {
             Require(entry is not null && Id(entry.Id) && entry.Id.StartsWith("kane-", StringComparison.Ordinal)
                 && entry.Id.Length > 5 && seen.Add(entry.Id) && entry.Source == "kane" && entry.Kind == "expense"
-                && entry.Amount?.Currency is "CLP" or "USD" && entry.InstallmentPlan is null && entry.CommitmentLink is null,
+                && entry.Amount?.Currency is "CLP" or "USD" && entry.InstallmentPlan is null && entry.CommitmentLink is null && entry.RulesLocked is null,
                 "El lote contiene un gasto de Kane inválido o repetido.");
             if (existing.TryGetValue(entry!.Id, out var previous))
             {
@@ -172,7 +172,9 @@ public static partial class FinanceRules
     {
         var t=d.Transactions.SingleOrDefault(t=>t.Id==id)??throw new FinanceException("Movimiento no disponible.");
         Require(Text(edit.Name,90)&&Optional(edit.Note,200),"Revisa nombre y notas.");
-        var updated=t with{Name=edit.Name.Trim(),Note=NullIfEmpty(edit.Note),CategoryId=NullIfEmpty(edit.CategoryId)};
+        var category = NullIfEmpty(edit.CategoryId);
+        var updated=t with{Name=edit.Name.Trim(),Note=NullIfEmpty(edit.Note),CategoryId=category,
+            RulesLocked=category!=t.CategoryId||edit.Financial!=null ? true : t.RulesLocked};
         Transaction[] before=[t],after=[updated];
         if(edit.Financial is {} f)
         {
@@ -191,7 +193,7 @@ public static partial class FinanceRules
                 var kind=Credit(target)?"card-payment":"transfer";
                 before=[origin,dest];after=[origin with{ProductId=source.Id,Kind=kind,Date=f.Date,Amount=new(t.Amount.Currency,-f.Minor)},
                     dest with{ProductId=target.Id,Kind=kind,Date=f.Date,Amount=new(t.Amount.Currency,f.Minor)}];
-                after=after.Select(m=>m.Id==t.Id?m with{Name=updated.Name,Note=updated.Note,CategoryId=updated.CategoryId}:m).ToArray();
+                after=after.Select(m=>m.Id==t.Id?m with{Name=updated.Name,Note=updated.Note,CategoryId=updated.CategoryId,RulesLocked=true}:m with{RulesLocked=true}).ToArray();
             }
             else
             {

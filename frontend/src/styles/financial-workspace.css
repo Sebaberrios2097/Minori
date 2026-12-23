@@ -181,6 +181,14 @@ button.category-meter:hover .category-meter-track{border-color:var(--brand-text)
 .card-status-detail h3{font-size:14px}
 
 /* Two compact monthly summaries alongside the balance hero. */
+.movement-rules-list{display:grid;gap:var(--space-3,12px)}
+.movement-rule-card{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.movement-rule-summary{min-width:0;overflow-wrap:anywhere}
+.movement-rule-summary h2{margin:0;font-size:1.05rem}
+.movement-rule-summary ul{margin:.55rem 0;padding-inline-start:1.25rem}
+.movement-rule-summary p{margin:.25rem 0 0}
+.rule-condition{min-width:0;border:1px solid var(--border);border-radius:var(--radius,12px);padding:12px}
+.rule-condition legend{padding-inline:4px;color:var(--muted);font-weight:600}
 .monthly-flow-panel{grid-column:span 6;min-width:0;display:grid;grid-template-rows:1fr 1fr;padding:0 18px;container-type:inline-size}
 .monthly-flow-row{display:grid;grid-template-columns:minmax(0,.78fr) minmax(0,1.45fr);gap:15px;align-items:center;padding:15px 0;min-width:0}
 .monthly-flow-row+.monthly-flow-row{border-top:1px solid var(--border)}

@@ -12,6 +12,7 @@ Este documento es el registro vivo de funcionalidades de Minori. `[x]` indica un
 - [x] **Sobregiro de cuentas:** saldo negativo con línea vinculada; alta exclusivamente desde la cuenta de depósito, sin amortización automática; saldo real principal y cupo/total combinado secundarios en Inicio.
 - [x] **Productos financieros:** cuentas de depósito, tarjetas de crédito, líneas de crédito vinculables y efectivo base; alta y edición manual, personalización de tarjetas, selección de producto predeterminado y detalle por cuenta.
 - [x] **Movimientos:** ingresos, gastos y transferencias internas, registro, detalle y edición; selección de subcategorías, notas y filtros.
+- [x] **Reglas de movimientos:** alta, edición, pausa, orden de prioridad y eliminación de reglas. Aplicación automática a nuevos registros manuales y de Kane u Okaname, con opción de aplicarlas al historial. Ver [reglas financieras](financial-rules.md#reglas-automáticas-de-movimientos).
 - [x] **Categorías:** catálogo inicial automático, administración de categorías y subcategorías, colores, íconos y usos múltiples, eliminación sin borrar los movimientos asociados.
 - [x] **Compromisos personales:** gastos e ingresos pendientes, vencimientos, cuotas y recurrencias, simulación de pagos/cobros y gestión de abonos vinculados a movimientos (ver estado de validación abajo).
 - [x] **Facturación y proyección:** estados de cuenta manuales e historial de tarjetas, ciclos recurrentes, proyección por fecha de pago y calendario de flujo. Las estimaciones no sustituyen los datos bancarios confirmados.

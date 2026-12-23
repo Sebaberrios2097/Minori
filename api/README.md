@@ -64,6 +64,9 @@ No se acepta reemplazo completo del perfil desde el cliente; únicamente estos c
 
 | kind | Parámetros adicionales |
 | --- | --- |
+| `save-movement-rule` | `rule` y, opcionalmente, `applyToPast` para aplicar la regla guardada al historial |
+| `move-movement-rule` | `ruleId` y `ruleDirection` (`-1` sube la prioridad, `1` la baja) |
+| `delete-movement-rule` | `ruleId` |
 | save-product | product |
 | default-product | productId |
 | save-category | category |
@@ -75,6 +78,8 @@ No se acepta reemplazo completo del perfil desde el cliente; únicamente estos c
 | create-commitment | commitment |
 | record-statement | productId, statement, editingDate opcional |
 | reset | ninguno |
+
+Cada `rule` contiene `id`, `name`, `enabled`, `conditions` y `action`. Los campos de condición `description` y `name` aceptan `contains` o `equals` con `value`. `product` y `source` aceptan `equals` con `value`. `amount` acepta `equals`, `greater-than`, `less-than` o `between` con `amount` en unidades menores y moneda. `between` requiere también `upperMinor`. La acción acepta `categoryId` de una subcategoría compatible y `kind` (`expense`, `income`, `transfer`). `transfer` requiere `counterpartProductId`. El agregado devuelve `movementRules` en su orden de prioridad.
 
 Todos incluyen revision. El servidor valida tipos, montos, moneda, categorías, propiedad y fechas y calcula los saldos/cupos por movimientos o diferencias de edición; los ajustes manuales de saldo/cupo son explícitos en save-product. Aprovisiona efectivo y catálogo base al registrar. Una cuenta previa del primer incremento recibe un perfil financiero vacío con categorías base al acceder por primera vez; no lee datos del navegador. El borrado de categoría limpia referencias sin borrar registros; el reset conserva efectivo de $0 sin categorías y la eliminación de cuenta elimina el agregado mediante FK en cascada.
 

@@ -92,6 +92,9 @@ public static partial class FinanceRules
             "create-movement" => CreateMovement(data,Need(cmd.Transactions)),
             "import-kane-expenses" => ImportKaneExpenses(data,Need(cmd.Transactions),cmd.KaneCards??[],cmd.KaneDeposits??[]),
             "edit-movement" => EditMovement(data,cmd.MovementId,Need(cmd.Edit)),
+            "save-movement-rule" => SaveMovementRule(data,Need(cmd.Rule),cmd.ApplyToPast),
+            "move-movement-rule" => MoveMovementRule(data,cmd.RuleId,cmd.RuleDirection),
+            "delete-movement-rule" => DeleteMovementRule(data,cmd.RuleId),
             "create-commitment" => CreateCommitment(data,Need(cmd.Commitment)),
             "update-commitment" => UpdateCommitment(data,Need(cmd.Commitment)),
             "delete-commitment" => DeleteCommitment(data,cmd.CommitmentId),
@@ -103,6 +106,7 @@ public static partial class FinanceRules
             "reset" => Empty(owner),
             _ => throw new FinanceException("Operación financiera desconocida.")
         };
+        if (cmd.Kind is "create-movement" or "import-kane-expenses") next=ApplyRulesToNewMovements(data,next);
         next=RecalculateCommitments(next);
         Validate(next,owner);
         return next;
@@ -129,7 +133,8 @@ public static partial class FinanceRules
         var ids=d.Categories.Where(c=>c.Id==id||c.ParentId==id).Select(c=>c.Id).ToHashSet();
         return d with {Categories=d.Categories.Where(c=>!ids.Contains(c.Id)).ToArray(),
             Transactions=d.Transactions.Select(t=>t.CategoryId!=null&&ids.Contains(t.CategoryId)?t with{CategoryId=null}:t).ToArray(),
-            Commitments=d.Commitments.Select(c=>c.CategoryId!=null&&ids.Contains(c.CategoryId)?c with{CategoryId=null}:c).ToArray()};
+            Commitments=d.Commitments.Select(c=>c.CategoryId!=null&&ids.Contains(c.CategoryId)?c with{CategoryId=null}:c).ToArray(),
+            MovementRules=d.MovementRules.Select(rule=>rule.Action.CategoryId is {} categoryId&&ids.Contains(categoryId)?rule with{Enabled=false}:rule).ToArray()};
     }
     public static void Validate(FinancialData d,Guid owner)
     {

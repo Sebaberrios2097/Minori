@@ -64,7 +64,7 @@ public static partial class FinanceRules
         }
 
         var changedProducts = products.Values.Count(p => !existingProducts.TryGetValue(p.Id, out var old) || !Same(old, p));
-        var result = data with { Products = products.Values.ToArray(), Transactions = transactions.Values.ToArray() };
+        var result = ApplyRulesToNewMovements(data, data with { Products = products.Values.ToArray(), Transactions = transactions.Values.ToArray() });
         Validate(result, owner);
         return new(result, changedProducts, batch.Products.Length - destinations.Count, imported, matched, alreadyImported, unmatchedProducts, ambiguous);
     }

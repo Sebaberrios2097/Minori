@@ -1,4 +1,4 @@
-import type { Category, Commitment, CommitmentLink, InstallmentPlan, CreditStatement, FinancialData, FinancialProduct, Session, Transaction, UserProfile } from '../domain/models';
+import type { Category, Commitment, CommitmentLink, InstallmentPlan, CreditStatement, FinancialData, FinancialProduct, MovementRule, Session, Transaction, UserProfile } from '../domain/models';
 import type { MovementEdit } from '../domain/movements';
 /* Uso privado: contrato legal anterior conservado para reactivación.
 export const LEGAL_VERSION = "1.0";
@@ -21,6 +21,9 @@ export type FinanceCommand =
   | { kind: 'create-movement'; transactions: Transaction[] }
   | KaneImportCommand
   | { kind: 'edit-movement'; movementId: string; edit: MovementEdit }
+  | { kind: 'save-movement-rule'; rule: MovementRule; applyToPast?: boolean }
+  | { kind: 'move-movement-rule'; ruleId: string; ruleDirection: -1 | 1 }
+  | { kind: 'delete-movement-rule'; ruleId: string }
   | { kind: 'create-commitment' | 'update-commitment'; commitment: Commitment }
   | { kind: 'delete-commitment'; commitmentId:string }
   | { kind: 'end-commitment'; commitmentId:string }

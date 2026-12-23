@@ -120,6 +120,10 @@ La API usa las llaves del backend y comprueba sesión, `X-Minori-Owner` y propie
 
 Desde Configuración se pueden importar gastos en CLP y USD de un archivo local de Kane con sus productos. La interfaz omite los traspasos y ofrece destinos del mismo tipo y moneda. Con una lectura compatible se puede dar de alta una cuenta de depósito o tarjeta con sus gastos. Si la cuenta nueva tiene saldo negativo, el usuario identifica la línea que le corresponde entre las líneas de la misma institución y moneda. El comando `import-kane-expenses` acepta `kaneCards` y `kaneDeposits` además de las transacciones. `preview: true` simula el lote sin avanzar la revisión. La confirmación usa esa revisión y persiste productos, líneas y gastos en una transacción. Los identificadores por propietario conservan la idempotencia al repetir el archivo.
 
+### Reglas automáticas de movimientos
+
+La API evalúa reglas al registrar e importar movimientos manuales, de Kane y de Okaname. Los comandos `save-movement-rule`, `move-movement-rule` y `delete-movement-rule` respetan la sesión y la revisión del agregado. `save-movement-rule` puede aplicar la regla guardada a registros anteriores como parte de la misma transacción. La migración `20261223160000_MovementAutomation` persiste las reglas en orden por propietario y registra en cada movimiento si una corrección manual lo protege. Los perfiles anteriores cargan con una lista vacía de reglas. Ver [criterios financieros](financial-rules.md#reglas-automáticas-de-movimientos).
+
 ### Estados de tarjeta
 
 `Product.cardBlocked` y `Product.cardDelinquency` son opcionales, exclusivos de tarjetas de crédito. `save-product` persiste los estados manuales bajo la revisión y propietario actuales; omitirlos equivale a desbloqueada y detección automática. Los valores permitidos de mora son `automatic`, `overdue` y `current`. La detección de posible mora es derivada en React, no un estado bancario guardado. No modifica reglas de movimientos o saldos.

@@ -74,7 +74,14 @@ export interface Transaction {
   includedOnReferenceDate?: boolean;
   installmentPlan?: InstallmentPlan;
   commitmentLink?: CommitmentLink;
+  rulesLocked?: boolean;
 }
+export type MovementRuleCondition =
+  | { field: 'description' | 'name'; operator: 'contains' | 'equals'; value: string }
+  | { field: 'amount'; operator: 'equals' | 'greater-than' | 'less-than' | 'between'; amount: Money; upperMinor?: number }
+  | { field: 'product' | 'source'; operator: 'equals'; value: string };
+export type MovementRuleAction = { categoryId?: string; kind?: CategoryUsageKind; counterpartProductId?: string };
+export type MovementRule = { id: string; name: string; enabled: boolean; conditions: MovementRuleCondition[]; action: MovementRuleAction };
 export interface DueItem { id: string; date: string | null; amountMinor: number; paidMinor: number; }
 export type RepeatUnit = 'day' | 'week' | 'month' | 'year';
 export type CardDateMode = 'fixed' | 'business' | 'variable';
@@ -87,6 +94,6 @@ export interface Commitment {
   id: string; name: string; description?: string; direction: 'payable' | 'receivable';
   categoryId?: string; cardProductId?: string; currency: Currency; type: 'installments' | 'recurring' | 'balance'; schedule?: CommitmentSchedule; dueItems: DueItem[];
 }
-export interface FinancialData { defaultMovementProductId?: string; products: FinancialProduct[]; instruments: PaymentInstrument[]; transactions: Transaction[]; categories: Category[]; commitments: Commitment[]; }
+export interface FinancialData { defaultMovementProductId?: string; products: FinancialProduct[]; instruments: PaymentInstrument[]; transactions: Transaction[]; categories: Category[]; commitments: Commitment[]; movementRules?: MovementRule[]; }
 export interface UserProfile { id: string; name: string; email: string; initials: string; }
 export interface Session { userId: string; expiresAt: number; }

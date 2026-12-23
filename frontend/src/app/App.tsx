@@ -1,6 +1,6 @@
 import { lazy, Suspense, useLayoutEffect, useState } from 'react';
 import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeftRight, CalendarDays, CalendarRange, ChartNoAxesCombined, CreditCard, Landmark, LayoutDashboard, LogOut, Menu, Settings as SettingsIcon, Tags, Wallet, WalletCards, X } from 'lucide-react';
+import { ArrowLeftRight, CalendarDays, CalendarRange, ChartNoAxesCombined, CreditCard, Landmark, LayoutDashboard, ListFilter, LogOut, Menu, Settings as SettingsIcon, Tags, Wallet, WalletCards, X } from 'lucide-react';
 
 import { DataProvider, SessionProvider, ThemeProvider, useData, useSession } from './providers';
 import { Brand, ThemeButton } from '../components/ui';
@@ -13,6 +13,7 @@ import { Overview } from '../features/overview';
 import { Landing } from '../features/landing';
 import { Accounts, Commitments, Movements } from '../features/financial-pages';
 import { Categories } from '../features/categories';
+import { MovementRules } from '../features/movement-rules';
 import { AccountDetail } from '../features/account-detail';
 
 import { formatMoney, financialProductSections, productPath } from '../domain/finance';
@@ -27,6 +28,7 @@ const nav = [
   { title: 'Resumen', to: '/resumen', icon: LayoutDashboard },
   { title: 'Cuentas', to: '/cuentas', icon: WalletCards },
   { title: 'Movimientos', to: '/movimientos', icon: ArrowLeftRight },
+  { title: 'Reglas', to: '/reglas', icon: ListFilter },
   { title: 'Calendario', to: '/calendario', icon: CalendarDays },
   { title: 'Categorías', to: '/categorias', icon: Tags },
   { title: 'Proyección', to: '/proyeccion', icon: ChartNoAxesCombined },
@@ -87,4 +89,4 @@ function PublicPageScroll() {
   }, [pathname, hash]);
   return null;
 }
-export default function App() { return <ThemeProvider><SessionProvider><BrowserRouter><PublicPageScroll/><Routes><Route path="/" element={<Landing/>}/><Route path="/login" element={<Login/>}/><Route path="/registro" element={<Register/>}/>{/* <Route path="/privacidad" element={<LegalPage kind="privacy"/>}/><Route path="/terminos" element={<LegalPage kind="terms"/>}/> */}<Route element={<Authenticated/>}><Route path="resumen" element={<Overview/>}/><Route path="cuentas" element={<Accounts/>}/><Route path="okaname" element={<Navigate to="/cuentas" replace/>}/><Route path="cuentas/:productId" element={<AccountDetail/>}/><Route path="tarjetas" element={<Suspense fallback={<div className="panel detail-missing" role="status">Cargando estados de cuenta...</div>}><Cards/></Suspense>}/><Route path="movimientos" element={<Movements/>}/><Route path="calendario" element={<Suspense fallback={<div className="panel detail-missing" role="status">Cargando calendario...</div>}><Calendar/></Suspense>}/><Route path="compromisos" element={<Commitments/>}/><Route path="categorias" element={<Categories/>}/><Route path="proyeccion" element={<Suspense fallback={<div className="panel detail-missing" role="status">Cargando proyección...</div>}><Projections/></Suspense>}/><Route path="proximamente" element={<Navigate to="/proyeccion" replace/>}/><Route path="proyecciones" element={<Navigate to="/proyeccion" replace/>}/><Route path="beneficios" element={<Navigate to="/resumen" replace/>}/><Route path="configuracion" element={<Settings/>}/></Route><Route path="*" element={<Navigate to="/" replace/>}/></Routes></BrowserRouter></SessionProvider></ThemeProvider>; }
+export default function App() { return <ThemeProvider><SessionProvider><BrowserRouter><PublicPageScroll/><Routes><Route path="/" element={<Landing/>}/><Route path="/login" element={<Login/>}/><Route path="/registro" element={<Register/>}/>{/* <Route path="/privacidad" element={<LegalPage kind="privacy"/>}/><Route path="/terminos" element={<LegalPage kind="terms"/>}/> */}<Route element={<Authenticated/>}><Route path="resumen" element={<Overview/>}/><Route path="cuentas" element={<Accounts/>}/><Route path="okaname" element={<Navigate to="/cuentas" replace/>}/><Route path="cuentas/:productId" element={<AccountDetail/>}/><Route path="tarjetas" element={<Suspense fallback={<div className="panel detail-missing" role="status">Cargando estados de cuenta...</div>}><Cards/></Suspense>}/><Route path="movimientos" element={<Movements/>}/><Route path="reglas" element={<MovementRules/>}/><Route path="calendario" element={<Suspense fallback={<div className="panel detail-missing" role="status">Cargando calendario...</div>}><Calendar/></Suspense>}/><Route path="compromisos" element={<Commitments/>}/><Route path="categorias" element={<Categories/>}/><Route path="proyeccion" element={<Suspense fallback={<div className="panel detail-missing" role="status">Cargando proyección...</div>}><Projections/></Suspense>}/><Route path="proximamente" element={<Navigate to="/proyeccion" replace/>}/><Route path="proyecciones" element={<Navigate to="/proyeccion" replace/>}/><Route path="beneficios" element={<Navigate to="/resumen" replace/>}/><Route path="configuracion" element={<Settings/>}/></Route><Route path="*" element={<Navigate to="/" replace/>}/></Routes></BrowserRouter></SessionProvider></ThemeProvider>; }
