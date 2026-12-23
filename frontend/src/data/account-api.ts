@@ -73,21 +73,12 @@ export const financeApi = {
     request<FinancialSnapshot>('/finance/commands', 'POST', { ...command, revision, preview: true }, owner),
 };
 
-/** The reading itself stays on the server; Minori only needs its timestamp to reconcile against it. */
-export type OkanameState = { available: false } | { available: true; environment: 'test' | 'live'; snapshot?: { updatedAt: string } };
-export type OkanameDecision = { id: string; label: string; options: { id: string; label: string }[] };
-export type OkanameReconciliation = { products: OkanameDecision[]; movements: OkanameDecision[]; newProducts: number;
-  linkedProducts: number; newMovements: number; linkedMovements: number; statements: number; hasBillingAccess: boolean;
-  artworkUnavailable: boolean; cardsWithoutArtwork: number; artworkOriginsConfigured: boolean; artworkLinkConfigured: boolean;
-  omittedMovements: number; applied: boolean; ready: boolean };
-export const okanameApi = {
-  refresh: (owner: string) => request<OkanameState>('/okaname/refresh', 'POST', undefined, owner),
-  reconcile: (owner: string, revision: number, snapshotAt: string, products: Record<string,string>, movements: Record<string,string>) =>
-    request<OkanameReconciliation>('/okaname/reconcile', 'POST', { revision, snapshotAt, products, movements, apply: true }, owner),
-  connector: (owner: string) => request<OkanameConnectorState>('/okaname/connector', 'GET', undefined, owner),
-  startLink: (owner: string) => request<{ intentId: string; connectorToken: string; publicKey: string }>('/okaname/connector/intents', 'POST', undefined, owner),
-  completeLink: (owner: string, intentId: string) => request<{ pending: boolean }>(`/okaname/connector/intents/${encodeURIComponent(intentId)}/complete`, 'POST', undefined, owner),
+export type OkanameImportResult = {
+  changedProducts: number; ambiguousProducts: number; imported: number; matched: number; alreadyImported: number; unmatchedProducts: number;
+  ambiguousMovements: number; omitted: number;
 };
 
-export type OkanameConnectorState = { available: false } | { available: true; ready: false }
-  | { available: true; ready: true; links: { intentId: string; createdAt: string; institutionCode?: string }[] };
+export const okanameApi = {
+  availability: (owner: string) => request<{ available: boolean }>('/okaname', 'GET', undefined, owner),
+  importData: (owner: string) => request<OkanameImportResult>('/okaname/import', 'POST', undefined, owner),
+};

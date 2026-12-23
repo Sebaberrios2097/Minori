@@ -62,7 +62,7 @@ public record FinancialData(Product[] Products, Instrument[] Instruments, Transa
     string? DefaultMovementProductId = null);
 public record FinancialSnapshot(long Revision, FinancialData Data);
 public record FinancialEdit(string Date, long Minor, string Kind, string ProductId, string? DestinationId = null);
-public record MovementEdit(string Name, string? Note = null, string? CategoryId = null, FinancialEdit? Financial = null, bool UpdateCommitmentLink = false, CommitmentLink? CommitmentLink = null, string? ClassifyAs = null);
+public record MovementEdit(string Name, string? Note = null, string? CategoryId = null, FinancialEdit? Financial = null, bool UpdateCommitmentLink = false, CommitmentLink? CommitmentLink = null);
 public record FinanceCommand(long Revision, string Kind)
 {
     public Product? Product { get; init; }

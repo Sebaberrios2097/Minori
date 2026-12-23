@@ -32,11 +32,6 @@ var builder = WebApplication.CreateBuilder(args.Where(a => a is not ("--migrate"
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
 var okanameSection = builder.Configuration.GetSection("Minori:Okaname");
-var okanameSettings = okanameSection.Get<OkanameOptions>() ?? new();
-var imageOrigins = okanameSettings.AllowedImageOrigins;
-var imagePolicy = string.Join(' ', new[] { "'self'", "data:", "blob:" }.Concat(imageOrigins));
-var connectorOrigin = okanameSettings.ConnectorEnabled ? " https://connect.okaname.ai" : "";
-var framePolicy = okanameSettings.ConnectorEnabled ? "https://connect.okaname.ai" : "'none'";
 builder.Services.Configure<OkanameOptions>(okanameSection);
 builder.Services.AddHttpClient<OkanameClient>(client =>
 {
@@ -44,9 +39,6 @@ builder.Services.AddHttpClient<OkanameClient>(client =>
     client.Timeout = TimeSpan.FromSeconds(20);
     client.MaxResponseContentBufferSize = 4 * 1024 * 1024;
 }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }).RemoveAllLoggers();
-builder.Services.AddSingleton<OkanameSync>();
-builder.Services.AddScoped<OkanameLinkStore>();
-builder.Services.AddHostedService<OkanameWorker>();
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
     options.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
@@ -69,9 +61,9 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(
         ClientKey(context, renderProxy),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
-    options.AddPolicy("okaname-connector", context => RateLimitPartition.GetFixedWindowLimiter(
+    options.AddPolicy("okaname-import", context => RateLimitPartition.GetFixedWindowLimiter(
         ClientKey(context, renderProxy),
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 });
 
 var app = builder.Build();
@@ -123,7 +115,7 @@ app.Use(async (context, next) =>
     context.Response.Headers["X-Frame-Options"] = "DENY";
     context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
     context.Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
-    context.Response.Headers["Content-Security-Policy"] = $"default-src 'self'; script-src 'self'{connectorOrigin}; style-src 'self' 'unsafe-inline'; img-src {imagePolicy}; font-src 'self' data:; connect-src 'self' https://api.github.com{connectorOrigin}; frame-src {framePolicy}; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+    context.Response.Headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://api.github.com; frame-src 'none'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
     if (!app.Environment.IsDevelopment()) context.Response.Headers["Strict-Transport-Security"] = "max-age=31536000";
     // The public landing page can be indexed; account pages must not be.
     if (context.Request.Path != "/" /* && context.Request.Path != "/privacidad" && context.Request.Path != "/terminos" */)

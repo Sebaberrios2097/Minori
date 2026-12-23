@@ -63,7 +63,7 @@ export function validateCategoryAssignments(data: FinancialData) {
     if (!parent || parent.parentId || parent.uses !== c.uses) throw new Error('Cada subcategoría debe pertenecer a una categoría principal válida y heredar sus usos.');
   }
   for (const t of data.transactions) {
-    if (t.kind === 'unclassified' ? !!t.categoryId : !isAssignableCategory(data.categories, t.categoryId, t.kind === 'card-payment' ? 'transfer' : t.kind)) throw new Error('Selecciona una subcategoría compatible con el tipo de movimiento.');
+    if (!isAssignableCategory(data.categories, t.categoryId, t.kind === 'card-payment' ? 'transfer' : t.kind)) throw new Error('Selecciona una subcategoría compatible con el tipo de movimiento.');
   }
   for (const c of data.commitments) {
     if (!isAssignableCategory(data.categories, c.categoryId, c.direction === 'payable' ? 'expense' : 'income')) throw new Error('Selecciona una subcategoría compatible con el tipo de compromiso.');
@@ -113,7 +113,7 @@ export function saveCategory(data: FinancialData, draft: CategoryDraft): Financi
   const next: Category = { ...draft, name, uses, color: draft.color.toUpperCase() };
   const ids = new Set([next.id, ...data.categories.filter(c => c.parentId === next.id).map(c => c.id)]);
   const matches = (kind: CategoryUsageKind) => allowsCategoryUsage(next.uses, kind);
-  if (data.transactions.some(t => t.categoryId && ids.has(t.categoryId) && (t.kind === 'unclassified' || !matches(t.kind === 'card-payment' ? 'transfer' : t.kind))) || data.commitments.some(c => c.categoryId && ids.has(c.categoryId) && !matches(c.direction === 'payable' ? 'expense' : 'income'))) throw new Error('El nuevo uso no es compatible con los movimientos o compromisos ya asignados.');
+  if (data.transactions.some(t => t.categoryId && ids.has(t.categoryId) && !matches(t.kind === 'card-payment' ? 'transfer' : t.kind)) || data.commitments.some(c => c.categoryId && ids.has(c.categoryId) && !matches(c.direction === 'payable' ? 'expense' : 'income'))) throw new Error('El nuevo uso no es compatible con los movimientos o compromisos ya asignados.');
   const categories = data.categories.map(c => c.id === next.id ? next : c.parentId === next.id ? { ...c, uses: next.uses } : c);
   if (!old) categories.push(next);
   return { ...data, categories };

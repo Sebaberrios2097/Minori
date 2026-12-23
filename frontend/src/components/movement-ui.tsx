@@ -4,7 +4,6 @@ import type { Category, FinancialProduct } from '../domain/models';
 import { categoryPathName } from '../domain/categories';
 import { categoryColor, CategoryIcon } from './category-icons';
 import { productLabel } from '../domain/finance';
-import { OkanameCardArtwork } from './okaname-card-artwork';
 import { productAppearanceProps } from './product-appearance';
 import { useModalDialog, type CloseDialog } from './modal-dialog';
 
@@ -25,7 +24,7 @@ export function PaymentProductFace({product,defaultSelected=false}: {product:Fin
   const Icon=product.type==='cash'?Wallet:product.type.startsWith('credit')?CreditCard:Landmark;
   const appearance=productAppearanceProps(product);
   return <span className={'payment-product-face '+(product.type==='cash'?'cash':product.type.startsWith('credit')?'credit':'depositary')+appearance.className} style={appearance.style}>
-    <span className="payment-product-top"><span>{product.institutionName??productLabel[product.type]}</span><OkanameCardArtwork product={product} fallback={<Icon size={20} strokeWidth={1.8}/>}/></span>
+    <span className="payment-product-top"><span>{product.institutionName??productLabel[product.type]}</span><Icon size={20} strokeWidth={1.8}/></span>
     <span className="payment-product-name">{product.alias??product.name}</span>
     <span className="payment-product-bottom"><span>{product.last4?'•••• '+product.last4:productLabel[product.type]}</span>{defaultSelected&&<span className="payment-product-default"><Check size={12}/> Predet.</span>}</span>
   </span>;

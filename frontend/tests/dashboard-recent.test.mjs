@@ -14,16 +14,10 @@ test('el resumen usa los tres últimos movimientos de cada tipo del mes, sin alt
   assert.deepEqual(latestMovements([]),[]);
 });
 
-test('una lectura bancaria pendiente aparece en el mes y suma cuando se confirma su tipo', () => {
-  const movement = { id: 'fixture-bank', source: 'okaname', kind: 'unclassified', date: '2026-12-06', amount: { currency: 'CLP', minor: -5000 } };
+test('un movimiento de Okaname confirmado suma al mes aunque no tenga categoría', () => {
+  const movement = { id: 'fixture-bank', source: 'okaname', kind: 'expense', date: '2026-12-06', amount: { currency: 'CLP', minor: -5000 } };
   const summary = summarizeMonth({ transactions: [movement], commitments: [] }, '2026-12');
-
-  assert.deepEqual(summary.transactions, [movement]);
-  assert.equal(summary.unclassifiedCount, 1);
-  assert.equal(summary.spent, 0);
+  assert.deepEqual(summary.expenses, [movement]);
+  assert.equal(summary.spent, 5000);
   assert.equal(summary.earned, 0);
-
-  const classified = summarizeMonth({ transactions: [{ ...movement, kind: 'expense' }], commitments: [] }, '2026-12');
-  assert.equal(classified.unclassifiedCount, 0);
-  assert.equal(classified.spent, 5000);
 });

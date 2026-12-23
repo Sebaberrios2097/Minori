@@ -10,9 +10,6 @@
 .product-card .product-institution{font-size:12px;line-height:1.25}
 .product-card .product-heading{display:flex;justify-content:flex-start;align-items:center;gap:11px;margin:0;min-width:0}
 .product-card .product-icon{height:42px;width:42px;flex:none;border-radius:12px}
-.okaname-card-artwork{display:block;width:56px;height:38px;flex:none;object-fit:contain}
-.product-heading .okaname-card-artwork,.account-identity .okaname-card-artwork{width:84px;height:54px}
-.account-shortcut .okaname-card-artwork{width:var(--shortcut-thumb);height:auto;aspect-ratio:1.58}
 .product-identity{display:grid;gap:3px;min-width:0;flex:1}.product-card .product-arrow{flex:none;margin-left:auto}
 .product-balance{display:grid;gap:5px;min-width:0}
 .product-card .product-label{font-size:12px;font-weight:600;margin:0}

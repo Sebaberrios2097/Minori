@@ -10,7 +10,6 @@ import { isCommitmentDate } from '../domain/commitments';
 import { productAppearanceProps } from './product-appearance';
 import { cardPaymentLabels, cardPaymentStatus } from '../domain/card-status';
 import { CardStatusBadges } from './card-status';
-import { OkanameCardArtwork } from './okaname-card-artwork';
 import { useModalDialog, type CloseDialog } from './modal-dialog';
 
 export function CategorySelect({ categories, usage, value, onChange }: { categories: Category[]; usage: 'income' | 'expense'; value: string; onChange: (value: string) => void }) {
@@ -91,7 +90,7 @@ export function ProductCard({ product, onClick, onEdit, onDefault, selected = fa
   const statusDescription=product.type==='credit-card'&&['possible-overdue','verify','confirmed-overdue','confirmed-current'].includes(paymentStatus)?', '+cardPaymentLabels[paymentStatus]:'';
   const content=<>
     <span className="product-heading">
-      <OkanameCardArtwork product={product} fallback={<span className="product-icon"><Icon size={21} strokeWidth={1.75}/></span>}/>
+      <span className="product-icon"><Icon size={21} strokeWidth={1.75}/></span>
       <span className="product-identity"><span className="product-institution">{product.institutionName || productLabel[product.type]}</span><strong className="product-name">{name}</strong></span>
       {!actions&&onClick&&<ArrowUpRight size={16} className="product-arrow"/>}
     </span>
@@ -119,7 +118,7 @@ export function ProductCard({ product, onClick, onEdit, onDefault, selected = fa
 }
 export function TransactionList({ transactions, categories, products, compact = false }: { transactions: Transaction[]; categories: Category[]; products: FinancialProduct[]; compact?: boolean }) {
   if (!transactions.length) return <Empty title="No hay movimientos" text="Los registros de este periodo aparecerán aquí."/>;
-  return <div className="transaction-list">{transactions.map(t => { const transfer = isInternalTransfer(t), pending = t.kind === 'unclassified', positive = t.amount.minor > 0, account = products.find(p => p.id === t.productId); const Icon = transfer ? ArrowLeftRight : positive ? ArrowDownLeft : ArrowUpRight; return <div className="transaction-row" key={t.id}><span className={`transaction-icon ${transfer || pending ? 'neutral' : positive ? 'income' : 'expense'}`}><Icon size={17} strokeWidth={1.8}/></span><div className="transaction-name"><strong>{t.name}</strong><small>{pending ? 'Por clasificar' : categoryPathName(categories, t.categoryId)}{!compact && ` · ${account?.name ?? 'Producto'}`}</small></div>{!compact && <span className="transaction-date hide-small">{dateLabel(t.date)}</span>}<div className="transaction-value"><strong className={transfer || pending ? 'muted-text' : positive ? 'income-text' : 'expense-text'}>{signedMoney(t.amount)}</strong>{compact && <small>{dateLabel(t.date)}</small>}</div></div>; })}</div>;
+  return <div className="transaction-list">{transactions.map(t => { const transfer = isInternalTransfer(t), positive = t.amount.minor > 0, account = products.find(p => p.id === t.productId); const Icon = transfer ? ArrowLeftRight : positive ? ArrowDownLeft : ArrowUpRight; return <div className="transaction-row" key={t.id}><span className={`transaction-icon ${transfer ? 'neutral' : positive ? 'income' : 'expense'}`}><Icon size={17} strokeWidth={1.8}/></span><div className="transaction-name"><strong>{t.name}</strong><small>{categoryPathName(categories, t.categoryId)}{!compact && ` · ${account?.name ?? 'Producto'}`}</small></div>{!compact && <span className="transaction-date hide-small">{dateLabel(t.date)}</span>}<div className="transaction-value"><strong className={transfer ? 'muted-text' : positive ? 'income-text' : 'expense-text'}>{signedMoney(t.amount)}</strong>{compact && <small>{dateLabel(t.date)}</small>}</div></div>; })}</div>;
 }
 export function SideDrawer({ title, children, onClose }: { title: string; children: ReactNode | ((close: CloseDialog) => ReactNode); onClose: () => void }) {
   const titleId = useId();

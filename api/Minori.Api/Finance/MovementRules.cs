@@ -10,16 +10,17 @@ public static partial class FinanceRules
         Require(Id(t.Id)&&Text(t.Name,90)&&Text(t.Description,90)&&Optional(t.Note,200)&&Date(t.Date)&&(t.Source is "manual" or "kane"||t.Source=="okaname"&&Id(t.OkanameKey))&&t.Amount!=null&&Currencies.Contains(t.Amount.Currency)&&Signed(t.Amount.Minor),"Movimiento inválido.");
         var p=FindProduct(d,t.ProductId);
         var kind=t.Kind;
-        Require(kind is "expense" or "income" or "transfer" or "card-payment" || kind=="unclassified"&&t.Source=="okaname","Tipo de movimiento inválido.");
+        Require(kind is "expense" or "income" or "transfer" or "card-payment","Tipo de movimiento inválido.");
         Require(kind!="expense"||t.Amount!.Minor<0,"El gasto debe ser negativo.");
         Require(kind!="income"||t.Amount!.Minor>0,"El ingreso debe ser positivo.");
         Require(Internal(t)?Id(t.CounterpartId):t.CounterpartId==null,"Vínculo de transferencia inválido.");
-        Require(t.Source=="okaname"&&p.Source=="okaname" || Eligible(p,t.Amount!.Minor<0&&Internal(t)?"transfer":kind=="income"?"income":"expense",t.Amount.Currency),"Producto no compatible con el movimiento.");
+        Require(t.Source=="okaname" && (p.Type is "depositary" or "credit-card" or "credit-line")
+            || Eligible(p,t.Amount!.Minor<0&&Internal(t)?"transfer":kind=="income"?"income":"expense",t.Amount.Currency),"Producto no compatible con el movimiento.");
         CategoryAllowed(d,t.CategoryId,kind=="card-payment"?"transfer":kind);
         if(t.InstallmentPlan is {} plan)ValidateInstallments(t,p,plan);
         if(t.CommitmentLink is {} link)ValidateLink(d,t,link);
     }
-    static bool ImpactsBalance(Product p,Transaction t) => p.Source!="okaname" && (p.BalanceReferenceDate==null||string.CompareOrdinal(t.Date,p.BalanceReferenceDate)>0||t.Date==p.BalanceReferenceDate&&t.IncludedOnReferenceDate!=true);
+    static bool ImpactsBalance(Product p,Transaction t) => t.Source!="okaname" && p.Source!="okaname" && (p.BalanceReferenceDate==null||string.CompareOrdinal(t.Date,p.BalanceReferenceDate)>0||t.Date==p.BalanceReferenceDate&&t.IncludedOnReferenceDate!=true);
     static long BalanceMinor(Transaction t) => t.InstallmentPlan is {} p?-p.FinancedMinor:t.Amount.Minor;
     static void ValidateInstallments(Transaction t,Product product,InstallmentPlan p)
     {
@@ -172,12 +173,6 @@ public static partial class FinanceRules
         var t=d.Transactions.SingleOrDefault(t=>t.Id==id)??throw new FinanceException("Movimiento no disponible.");
         Require(Text(edit.Name,90)&&Optional(edit.Note,200),"Revisa nombre y notas.");
         var updated=t with{Name=edit.Name.Trim(),Note=NullIfEmpty(edit.Note),CategoryId=NullIfEmpty(edit.CategoryId)};
-        if(edit.ClassifyAs != null)
-        {
-            Require(t.Source=="okaname"&&t.Kind=="unclassified"&&edit.ClassifyAs==(t.Amount.Minor<0?"expense":"income"),
-                "La clasificación no corresponde al movimiento bancario.");
-            updated=updated with { Kind=edit.ClassifyAs };
-        }
         Transaction[] before=[t],after=[updated];
         if(edit.Financial is {} f)
         {

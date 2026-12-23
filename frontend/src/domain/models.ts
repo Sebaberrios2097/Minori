@@ -60,7 +60,7 @@ export type CategoryUsageKind = 'expense' | 'income' | 'transfer';
 /** All seven non-empty combinations; "both" retains its original income + expense meaning. */
 export type CategoryUsage = CategoryUsageKind | 'both' | 'expense-transfer' | 'income-transfer' | 'all';
 export interface Category { id: string; name: string; color: string; icon?: string; uses: CategoryUsage; parentId?: string; }
-export type TransactionKind = 'expense' | 'income' | 'transfer' | 'card-payment' | 'unclassified';
+export type TransactionKind = 'expense' | 'income' | 'transfer' | 'card-payment';
 export type InstallmentPlan = { totalCount:number; paidCount:number; financedMinor:number; firstPaymentDate:string };
 export type CommitmentLink = { commitmentId:string; minor:number; refund:boolean };
 export interface Transaction {

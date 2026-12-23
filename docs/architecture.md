@@ -110,13 +110,11 @@ El Dockerfile multietapa compila React y ASP.NET Core y sirve ambos desde una im
 
 El comando `save-product` acepta `linkedLine` opcional únicamente junto al producto de depósito que se crea o configura; ambos se persisten en una sola actualización bajo el propietario autenticado y su revisión. El saldo observado de depósito es firmado si dispone de línea activa en la moneda. Las reglas del servidor validan el saldo combinado por cuenta sin trasladar automáticamente el gasto a la línea. La API impide altas independientes y la desvinculación de líneas ya vinculadas.
 
-### Lectura y conciliación de Okaname Persona
+### Importación de productos y movimientos de Okaname Persona
 
-`/api/v1/okaname` consulta la lectura guardada y `/api/v1/okaname/refresh` vuelve a obtenerla. Ambas rutas y `/api/v1/okaname/reconcile` autorizan por sesión, `X-Minori-Owner` y el propietario configurado en el backend. La tabla `okaname_snapshots` guarda la lectura completa por propietario, ambiente e institución y se limpia en cascada al borrar la cuenta. Una lectura anterior no sustituye a una posterior.
+`GET /api/v1/okaname` informa si la importación está disponible para el propietario autenticado. `POST /api/v1/okaname/import` recupera productos y movimientos de Persona, valida coincidencias por identidad y escribe el agregado bajo la revisión financiera en una sola transacción. Los movimientos nuevos se confirman por signo. Los saldos y cupos se toman de la observación del producto sin aplicar los movimientos por segunda vez.
 
-Desde **Cuentas → Traer datos de Okaname**, la conciliación usa la fecha de la lectura y la revisión financiera para detectar cambios concurrentes. Devuelve las decisiones pendientes o guarda el agregado en una sola transacción al aplicar un plan completo. La migración `20261223130000_OkanameLedger` agrega la identidad externa por ambiente a productos y movimientos y persiste los metadatos observados en las tablas financieras. Ver [integración Okaname](okaname.md).
-
-El conector web solo se habilita en `live` para el propietario configurado. El backend asocia cada intento a ese propietario y ambiente antes de entregar el token temporal al SDK oficial. Después de la sincronización inicial, canjea el ID de ese intento ante Okaname y guarda el token cifrado en `okaname_connector_links`. La clave queda en la configuración secreta del servicio y el cifrado liga el token al propietario, ambiente e ID del vínculo. Las lecturas de Minori usan los vínculos guardados y aceptan vínculos históricos configurados por entorno. La tabla se limpia al borrar la cuenta de Minori. Ver [configuración y operación](okaname.md#vincular-un-banco-en-live-desde-cuentas).
+La API usa las llaves del backend y comprueba sesión, `X-Minori-Owner` y propietario configurado. Conserva los campos y tablas históricos de Okaname. La migración `20261223150000_ConfirmOkanameMovements` confirma los movimientos anteriormente pendientes. Ver [integración Okaname](okaname.md).
 
 ### Importación de Kane
 

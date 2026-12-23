@@ -4,7 +4,6 @@ import { CalendarDays, CreditCard, Landmark, X } from 'lucide-react';
 import { useData } from '../app/providers';
 import { Empty, MonthPicker, SectionTitle } from '../components/ui';
 import { AmountInput } from '../components/amount-input';
-import { OkanameCardArtwork } from '../components/okaname-card-artwork';
 import { productAppearanceProps } from '../components/product-appearance';
 import { addMonths, clp, commitmentMonthItems, currentMonth, dateLabel, formatMoney, moneyDate, monthLabel, productPath } from '../domain/finance';
 import { cardCycleEstimates } from '../domain/card-projections';
@@ -103,7 +102,7 @@ export function Projections(){
         const hasClp=c.amounts.some(a=>a.currency==='CLP');
         return <article className="projection-cycle" key={c.product.id+':'+(c.installmentPayment?'cuotas:'+c.payment?.date:c.cycle?.closingDate??'unknown')}>
           <div className="projection-cycle-product">
-            <OkanameCardArtwork product={c.product} fallback={<span className={`shortcut-icon credit-card statement-thumb${appearance.className}`} style={appearance.style} aria-hidden="true"><CreditCard size={19}/></span>}/>
+            <span className={`shortcut-icon credit-card statement-thumb${appearance.className}`} style={appearance.style} aria-hidden="true"><CreditCard size={19}/></span>
             <div><Link to={productPath(c.product.id)}><strong>{name}</strong></Link><small>{c.product.institutionName??'Tarjeta de crédito'}</small></div>
           </div>
           {c.installmentPayment?<><dl className="projection-cycle-dates"><div><dt>Cuotas pendientes</dt><dd>{c.purchaseCount}</dd></div><div><dt>Pago previsto</dt><dd>{fullDate(c.payment!.date)}</dd></div></dl><div className="projection-cycle-amounts"><strong>{clpTotal(c.amounts[0].minor)}</strong><button type="button" className="button secondary" aria-pressed={included} onClick={()=>toggle(c.product.id)}>{included?'Incluida · excluir':'Excluida · incluir'}</button></div></>:c.cycle?<><dl className="projection-cycle-dates">

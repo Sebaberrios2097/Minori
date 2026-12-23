@@ -87,15 +87,3 @@ test('montos editables conservan unidades menores exactas por moneda',()=>{
   assert.ok(Number.isNaN(parseMovementMinor('0','CLP')));
   assert.equal(parseMovementMinor(movementAmountInput(Number.MAX_SAFE_INTEGER,'USD'),'USD'),Number.MAX_SAFE_INTEGER);
 });
-test('un movimiento bancario sin clasificar se resuelve según su signo y solo entonces admite categoría',()=>{
-  const data=seedDemoData('demo-alex');
-  const pending={...data,transactions:data.transactions.map(t=>t.id==='t-3'
-    ?{...t,source:'okaname',okanameKey:'okaname-test-t-3',kind:'unclassified',categoryId:undefined}:t)};
-  assert.throws(()=>edit(pending,'t-3',undefined,{categoryId:'food-market'}),/[Cc]lasifica/);
-  const classified=edit(pending,'t-3',undefined,{classifyAs:'expense'});
-  assert.equal(movement(classified,'t-3').kind,'expense');
-  assert.equal(balance(classified,'bank'),balance(pending,'bank'));
-  assert.equal(movement(edit(classified,'t-3',undefined,{categoryId:'food-market'}),'t-3').categoryId,'food-market');
-  assert.throws(()=>edit(pending,'t-3',undefined,{classifyAs:'income'}),/clasificación/);
-  assert.throws(()=>edit(data,'t-3',undefined,{classifyAs:'expense'}),/clasificación/);
-});

@@ -4,7 +4,6 @@ import { ArrowLeftRight, CalendarDays, CalendarRange, ChartNoAxesCombined, Credi
 
 import { DataProvider, SessionProvider, ThemeProvider, useData, useSession } from './providers';
 import { Brand, ThemeButton } from '../components/ui';
-import { OkanameCardArtwork } from '../components/okaname-card-artwork';
 import { productAppearanceProps } from '../components/product-appearance';
 import { MobileNavigation } from '../components/mobile-navigation';
 import { Login, Register, Settings } from '../features/auth-privacy';
@@ -46,7 +45,7 @@ function AccountShortcut({ product, close }: { product: FinancialProduct; close?
   const balance = isCredit ? credit && { minor: availableCredit(credit.limitMinor,credit.usedMinor), currency: credit.currency } : product.availableBalance;
   const appearance=productAppearanceProps(product);
   return <NavLink to={productPath(product.id)} onClick={close} className={({ isActive }) => `account-shortcut ${isActive ? 'active' : ''}`}>
-    <OkanameCardArtwork product={product} fallback={<span className={`shortcut-icon ${product.type}${appearance.className}`} style={appearance.style} aria-hidden="true"><Icon size={23} strokeWidth={1.7}/></span>}/>
+    <span className={`shortcut-icon ${product.type}${appearance.className}`} style={appearance.style} aria-hidden="true"><Icon size={23} strokeWidth={1.7}/></span>
     <span className="shortcut-text"><strong>{product.alias ?? product.name}</strong><span className={'shortcut-balance'+(isCredit&&credit&&creditExcess(credit)>0?' is-over-limit':'')}>{isCredit ? 'Cupo ' : ''}{balance ? formatMoney(balance) : 'no disponible'}</span></span>
   </NavLink>;
 }

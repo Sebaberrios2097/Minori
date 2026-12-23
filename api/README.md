@@ -45,16 +45,10 @@ OpenAPI: http://127.0.0.1:5090/openapi/v1.json (solo desarrollo). JSON camelCase
 | DELETE | /account | Elimina cuenta, sesiones y perfil financiero con confirmación de contraseña |
 | GET | /finance | Agregado financiero y revisión |
 | POST | /finance/commands | Ejecuta una operación y devuelve agregado actualizado |
-| GET | /okaname | Devuelve el último estado de Okaname del propietario configurado |
-| POST | /okaname/refresh | Lee de Okaname y guarda el estado observado; no inicia una conexión bancaria |
-| POST | /okaname/reconcile | Propone o aplica la conciliación de la lectura guardada con el agregado financiero |
-| GET | /okaname/connector | Estado del conector `live` para el propietario configurado y lista de intentos y vínculos |
-| POST | /okaname/connector/intents | Crea un intento y devuelve su ID, la llave pública y el token temporal del SDK |
-| POST | /okaname/connector/intents/{intentId}/complete | Canjea el intento propio después de la sincronización inicial y guarda el vínculo cifrado |
+| GET | /okaname | Indica si el perfil de la sesión puede importar desde Okaname |
+| POST | /okaname/import | Lee productos y movimientos de Persona y guarda el agregado actualizado |
 
-`POST /okaname/reconcile` recibe `snapshotAt`, `revision`, `apply` (opcional, `false` por defecto) y los mapas opcionales `products` y `movements`. Cada mapa asocia un ID de Okaname a un ID de Minori o a `new`. Una lectura o revisión obsoleta devuelve 409. Si hay coincidencias que requieren una decisión, devuelve sus opciones con `ready: false`. Con un plan completo y `apply: true`, guarda el agregado, avanza la revisión y devuelve `applied: true`. La ruta está limitada al propietario configurado en Okaname.
-
-Las rutas del conector requieren la sesión y `X-Minori-Owner` del propietario configurado. La finalización devuelve `pending: true` mientras Okaname espera la sincronización y `pending: false` cuando el token queda guardado. Repetir la finalización de un intento completado devuelve el mismo estado. Las respuestas del conector nunca incluyen el token permanente del banco. Ver [habilitación en producción](../docs/okaname.md#vincular-un-banco-en-live-desde-cuentas).
+`POST /okaname/import` requiere la sesión y `X-Minori-Owner` del propietario configurado. Devuelve los contadores de productos actualizados y ambiguos, movimientos nuevos, asociados, existentes y omitidos. Los movimientos nuevos se confirman por signo. Si el agregado cambia antes de la escritura, la API devuelve 409. Ver [integración Okaname](../docs/okaname.md).
 
 <!-- Contrato legal anterior, suspendido durante el uso privado:
 El alta requiere adult, terms, privacy y legalVersion 1.0; no existe testOnly. /auth/login devuelve 428 tras verificar las credenciales cuando falta la aceptación 1.0; volver a enviar credenciales y terms, privacy y legalVersion para registrar la aceptación con fecha propia. No se elevan las evidencias antiguas a versión 1.0. DELETE /account requiere el JSON con password y el propietario esperado. No se recopila analítica.
@@ -97,4 +91,4 @@ La primera prueba verifica reglas de dominio sin DB. La segunda necesita Docker 
 
 ## Alcance y límites
 
-Web Service Production sobre HTTPS de Render y PostgreSQL privado; Compose local mantiene Development y HTTP loopback únicamente. No se incluyen recuperación o verificación de correo, almacenamiento híbrido, beneficios verificados, Okaname, abonos ni colaboración. Los controles operativos, revisión jurídica y pruebas integrales se documentan en deployment.md.
+Web Service Production sobre HTTPS de Render y PostgreSQL privado; Compose local mantiene Development y HTTP loopback únicamente. No se incluyen recuperación o verificación de correo, almacenamiento híbrido, beneficios verificados, abonos ni colaboración. Los controles operativos, revisión jurídica y pruebas integrales se documentan en deployment.md.
